@@ -40,7 +40,7 @@ function Measurement({ data }: { data: Reading }) {
   const button = "rounded border px-3 py-2 disabled:opacity-50";
   return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
-    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색 및 복귀 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
+    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색, 복귀 및 선택적 자기보고 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
     <div className="flex flex-wrap gap-2">
       {consent === "granted" ? <button disabled={busy} className={button} onClick={() => choose("withdraw")}>동의 철회</button> : <>
@@ -61,6 +61,59 @@ type Recovery =
   | { kind: "error"; origin: Origin; message: string }
   | { kind: "previous"; origin: Origin; previous: Paragraph; attemptId: string; proof: string; recorded: boolean };
 
+type FeedbackTarget = { originId: string; version: number; attemptId: string; proof: string };
+
+function RecoveryFeedback({ data, target }: { data: Reading; target: FeedbackTarget }) {
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const [done, setDone] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function respond(choice: "ready" | "difficult" | "skip") {
+    if (inFlight.current || done) return;
+    if (choice === "skip") {
+      setDone(true);
+      setNotice("응답을 건너뛰었습니다. 계속 읽을 수 있어요.");
+      return;
+    }
+    inFlight.current = true;
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/recovery/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken,
+          documentId: data.document.id, version: target.version, originId: target.originId,
+          attemptId: target.attemptId, feedbackProof: target.proof, choice }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setDone(true);
+      setNotice((result.choice === "difficult" ? "필요하면 앞선 맥락을 다시 확인할 수 있어요." : "이어서 읽어보세요.") +
+        (result.recorded ? " 응답 저장됨." : " 응답 저장 안 됨.") +
+        (typeof result.durationMs === "number" ? ` 회복 시간: ${(result.durationMs / 1000).toFixed(1)}초.` : ""));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "응답 처리 실패. 계속 읽을 수 있어요.");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <section className="space-y-2 rounded border p-3 text-sm" aria-label="회복 자기보고">
+    {!done && <>
+      <p>지금 이어서 읽을 준비가 되었나요? (선택)</p>
+      <div className="flex flex-wrap gap-2">
+        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("ready")}>이어서 읽을 수 있어요</button>
+        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("difficult")}>아직 어려워요</button>
+        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("skip")}>건너뛰기</button>
+      </div>
+      <p>응답하지 않아도 계속 읽거나 다시 탐색할 수 있습니다.</p>
+    </>}
+    {busy && <p role="status">응답 처리 중…</p>}
+    {notice && <p role="status">{notice}</p>}
+  </section>;
+}
+
 function ContextReader({ data }: { data: Reading }) {
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const pending = useRef(false);
@@ -69,6 +122,7 @@ function ContextReader({ data }: { data: Reading }) {
   const [returning, setReturning] = useState(false);
   const [hideContext, setHideContext] = useState(false);
   const [returnError, setReturnError] = useState("");
+  const [feedback, setFeedback] = useState<FeedbackTarget | null>(null);
   const [returnNotice, setReturnNotice] = useState<{ originId: string; message: string } | null>(null);
   const resultPending = useRef<"success" | "fail" | "cancel" | null>(null);
   const [hasPendingResult, setHasPendingResult] = useState(false);
@@ -78,6 +132,7 @@ function ContextReader({ data }: { data: Reading }) {
     setNavigationNotice("");
     setReturnError("");
     setReturnNotice(null);
+    setFeedback(null);
     resultPending.current = null;
     setHasPendingResult(false);
     const bounds = element.getBoundingClientRect();
@@ -147,7 +202,7 @@ function ContextReader({ data }: { data: Reading }) {
     if (!response.ok) throw new Error(result.error);
     const expected = { attempt: "returning", success: "returned", fail: "return_failed", cancel: "cancelled" }[action];
     if (result.status !== expected) throw new Error("복귀 상태를 확인할 수 없습니다.");
-    return result as { status: string; recorded: boolean; originOffset: number | null };
+    return result as { status: string; recorded: boolean; originOffset: number | null; feedbackProof: string | null };
   }
 
   const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -198,6 +253,10 @@ function ContextReader({ data }: { data: Reading }) {
       } else {
         setRecovery(null);
         setHideContext(false);
+        if (outcome === "success" && typeof result.feedbackProof === "string") {
+          setFeedback({ originId: active.origin.paragraphId, version: active.origin.version,
+            attemptId: active.attemptId, proof: result.feedbackProof });
+        }
         setReturnNotice({ originId: active.origin.paragraphId,
           message: (outcome === "success" ? "읽던 위치로 복귀했습니다." : "맥락 확인을 취소했습니다.") +
             (result.recorded ? " 이벤트 저장됨." : " 이벤트 저장 안 됨.") });
@@ -222,6 +281,7 @@ function ContextReader({ data }: { data: Reading }) {
           if (element instanceof HTMLParagraphElement) void start(p, element);
         }}>앞선 맥락 확인</button>
       {returnNotice?.originId === p.id && <p role="status" className="text-sm">{returnNotice.message}</p>}
+      {feedback?.originId === p.id && <RecoveryFeedback key={feedback.attemptId} data={data} target={feedback} />}
       {!hideContext && recovery?.origin.paragraphId === p.id && <section className="space-y-3 rounded border p-4 text-base" aria-label="앞선 맥락">
         {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
         {recovery.kind === "no_previous" && <p role="status">첫 문단입니다. 이전 문단이 없습니다.</p>}
