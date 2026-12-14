@@ -40,7 +40,7 @@ function Measurement({ data }: { data: Reading }) {
   const button = "rounded border px-3 py-2 disabled:opacity-50";
   return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
-    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인 시작 및 문단 탐색 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
+    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색 및 복귀 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
     <div className="flex flex-wrap gap-2">
       {consent === "granted" ? <button disabled={busy} className={button} onClick={() => choose("withdraw")}>동의 철회</button> : <>
@@ -66,10 +66,20 @@ function ContextReader({ data }: { data: Reading }) {
   const pending = useRef(false);
   const [navigating, setNavigating] = useState(false);
   const [navigationNotice, setNavigationNotice] = useState("");
+  const [returning, setReturning] = useState(false);
+  const [hideContext, setHideContext] = useState(false);
+  const [returnError, setReturnError] = useState("");
+  const [returnNotice, setReturnNotice] = useState<{ originId: string; message: string } | null>(null);
+  const resultPending = useRef<"success" | "fail" | "cancel" | null>(null);
+  const [hasPendingResult, setHasPendingResult] = useState(false);
   async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
     if (pending.current || recovery?.kind === "previous") return;
     pending.current = true;
     setNavigationNotice("");
+    setReturnError("");
+    setReturnNotice(null);
+    resultPending.current = null;
+    setHasPendingResult(false);
     const bounds = element.getBoundingClientRect();
     const offset = Math.max(0, Math.min(1, -bounds.top / Math.max(bounds.height, 1)));
     const origin = { paragraphId: paragraph.id, version: data.document.version, offset };
@@ -96,7 +106,7 @@ function ContextReader({ data }: { data: Reading }) {
   }
 
   async function navigate(direction: "previous" | "next") {
-    if (pending.current || recovery?.kind !== "previous") return;
+    if (pending.current || recovery?.kind !== "previous" || resultPending.current) return;
     pending.current = true;
     setNavigating(true);
     setNavigationNotice("");
@@ -126,9 +136,84 @@ function ContextReader({ data }: { data: Reading }) {
     }
   }
 
+  async function returnAction(active: Extract<Recovery, { kind: "previous" }>, action: "attempt" | "success" | "fail" | "cancel") {
+    const response = await fetch("/api/recovery/return", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken,
+        documentId: data.document.id, version: active.origin.version,
+        originId: active.origin.paragraphId, attemptId: active.attemptId, proof: active.proof, action }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    const expected = { attempt: "returning", success: "returned", fail: "return_failed", cancel: "cancelled" }[action];
+    if (result.status !== expected) throw new Error("복귀 상태를 확인할 수 없습니다.");
+    return result as { status: string; recorded: boolean; originOffset: number | null };
+  }
+
+  const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+  async function finish(action: "return" | "cancel") {
+    if (pending.current || recovery?.kind !== "previous") return;
+    pending.current = true;
+    setReturning(true);
+    setReturnError("");
+    const active = recovery;
+    try {
+      // Retry result delivery without re-scrolling or starting a new attempt.
+      let outcome = resultPending.current;
+      if (!outcome && action === "cancel") outcome = "cancel";
+      if (!outcome) {
+        const validation = await returnAction(active, "attempt");
+        const offset = data.tabToken === null ? validation.originOffset : active.origin.offset;
+        setHideContext(true);
+        await nextFrame();
+        await nextFrame();
+        const element = document.getElementById(`paragraph-${active.origin.paragraphId}`);
+        let restored = false;
+        if (element instanceof HTMLParagraphElement && typeof offset === "number" &&
+            Number.isFinite(offset) && offset >= 0 && offset <= 1) {
+          const rect = element.getBoundingClientRect();
+          const anchor = window.scrollY + rect.top + rect.height * offset;
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+          const target = Math.max(0, Math.min(maxScroll, anchor));
+          window.scrollTo({ top: target, behavior: "instant" });
+          await nextFrame();
+          await nextFrame();
+          const after = element.getBoundingClientRect();
+          const point = after.top + after.height * offset;
+          // At the end of a document the target may be clamped to the page edge.
+          restored = Math.abs(window.scrollY - target) <= 3 && point >= -3 && point <= window.innerHeight + 3;
+          if (restored) element.focus({ preventScroll: true });
+        }
+        outcome = restored ? "success" : "fail";
+      }
+      resultPending.current = outcome;
+      setHasPendingResult(true);
+      const result = await returnAction(active, outcome);
+      resultPending.current = null;
+      setHasPendingResult(false);
+      if (outcome === "fail") {
+        setHideContext(false);
+        setReturnError("읽던 위치를 복원하지 못했습니다. 다시 시도하거나 취소할 수 있습니다.");
+      } else {
+        setRecovery(null);
+        setHideContext(false);
+        setReturnNotice({ originId: active.origin.paragraphId,
+          message: (outcome === "success" ? "읽던 위치로 복귀했습니다." : "맥락 확인을 취소했습니다.") +
+            (result.recorded ? " 이벤트 저장됨." : " 이벤트 저장 안 됨.") });
+      }
+    } catch (error) {
+      setHideContext(false);
+      setReturnError(error instanceof Error ? error.message : "복귀 처리 실패");
+    } finally {
+      pending.current = false;
+      setReturning(false);
+    }
+  }
+
   return <article className="space-y-6 text-lg leading-8">
     {data.paragraphs.map(p => <div key={p.id} className="space-y-2">
-      <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal}>{p.text}</p>
+      <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={-1}>{p.text}</p>
       <button className="rounded border px-3 py-1 text-sm disabled:opacity-50"
         aria-label={`${p.ordinal}번째 문단 앞선 맥락 확인`}
         disabled={recovery?.kind === "loading" || recovery?.kind === "previous"}
@@ -136,7 +221,8 @@ function ContextReader({ data }: { data: Reading }) {
           const element = document.getElementById(`paragraph-${p.id}`);
           if (element instanceof HTMLParagraphElement) void start(p, element);
         }}>앞선 맥락 확인</button>
-      {recovery?.origin.paragraphId === p.id && <section className="space-y-3 rounded border p-4 text-base" aria-label="앞선 맥락">
+      {returnNotice?.originId === p.id && <p role="status" className="text-sm">{returnNotice.message}</p>}
+      {!hideContext && recovery?.origin.paragraphId === p.id && <section className="space-y-3 rounded border p-4 text-base" aria-label="앞선 맥락">
         {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
         {recovery.kind === "no_previous" && <p role="status">첫 문단입니다. 이전 문단이 없습니다.</p>}
         {recovery.kind === "error" && <p role="alert">{recovery.message}</p>}
@@ -146,10 +232,10 @@ function ContextReader({ data }: { data: Reading }) {
           <p className="text-sm">최초 복귀 위치: {p.ordinal}번째 문단</p>
           <div className="flex flex-wrap gap-2">
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
-              disabled={navigating || !data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal)}
+              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal)}
               onClick={() => void navigate("previous")}>이전 문단</button>
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
-              disabled={navigating || !data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < p.ordinal)}
+              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < p.ordinal)}
               onClick={() => void navigate("next")}>다음 문단</button>
           </div>
           {!data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal) && <p className="text-sm">첫 문단입니다.</p>}
@@ -157,8 +243,14 @@ function ContextReader({ data }: { data: Reading }) {
           {navigating && <p role="status">문단을 불러오는 중…</p>}
           {navigationNotice && <p role="status">{navigationNotice}</p>}
           <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
-          {/* S4 closes the inline context; exact scroll restoration is S6. */}
-          <button className="rounded border px-3 py-2 text-sm" disabled={navigating} onClick={() => setRecovery(null)}>읽던 곳으로 복귀</button>
+          {returnError && <p role="alert">{returnError}</p>}
+          {returning && <p role="status">복귀 처리 중…</p>}
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning}
+              onClick={() => void finish("return")}>{returnError ? "복귀 다시 시도" : "읽던 곳으로 복귀"}</button>
+            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning || hasPendingResult}
+              onClick={() => void finish("cancel")}>탐색 취소</button>
+          </div>
         </>}
       </section>}
     </div>)}
