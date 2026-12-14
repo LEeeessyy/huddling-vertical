@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
 type Reading = {
@@ -40,7 +40,7 @@ function Measurement({ data }: { data: Reading }) {
   const button = "rounded border px-3 py-2 disabled:opacity-50";
   return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
-    <p>이 읽기 세션에서 가명 ID와 테스트 행동 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
+    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인 시작 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
     <div className="flex flex-wrap gap-2">
       {consent === "granted" ? <button disabled={busy} className={button} onClick={() => choose("withdraw")}>동의 철회</button> : <>
@@ -51,6 +51,71 @@ function Measurement({ data }: { data: Reading }) {
     </div>
     {notice && <p role="status">{notice}</p>}
   </section>;
+}
+
+type Paragraph = Reading["paragraphs"][number];
+type Origin = { paragraphId: string; version: number; offset: number };
+type Recovery =
+  | { kind: "loading"; origin: Origin }
+  | { kind: "no_previous"; origin: Origin }
+  | { kind: "error"; origin: Origin; message: string }
+  | { kind: "previous"; origin: Origin; previous: Paragraph; attemptId: string; recorded: boolean };
+
+function ContextReader({ data }: { data: Reading }) {
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const pending = useRef(false);
+  async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
+    if (pending.current || recovery?.kind === "previous") return;
+    pending.current = true;
+    const bounds = element.getBoundingClientRect();
+    const offset = Math.max(0, Math.min(1, -bounds.top / Math.max(bounds.height, 1)));
+    const origin = { paragraphId: paragraph.id, version: data.document.version, offset };
+    setRecovery({ kind: "loading", origin });
+    try {
+      const response = await fetch("/api/recovery", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken,
+          documentId: data.document.id, version: origin.version, paragraphId: origin.paragraphId,
+          offset: data.tabToken === null ? origin.offset : null }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (result.kind === "no_previous") setRecovery({ kind: "no_previous", origin });
+      else if (result.kind === "previous") setRecovery({
+        kind: "previous", origin, previous: result.previous, attemptId: result.attemptId, recorded: result.recorded,
+      });
+      else throw new Error("맥락 확인 결과를 처리하지 못했습니다.");
+    } catch (error) {
+      setRecovery({ kind: "error", origin, message: error instanceof Error ? error.message : "맥락 확인 실패" });
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return <article className="space-y-6 text-lg leading-8">
+    {data.paragraphs.map(p => <div key={p.id} className="space-y-2">
+      <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal}>{p.text}</p>
+      <button className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+        aria-label={`${p.ordinal}번째 문단 앞선 맥락 확인`}
+        disabled={recovery?.kind === "loading" || recovery?.kind === "previous"}
+        onClick={() => {
+          const element = document.getElementById(`paragraph-${p.id}`);
+          if (element instanceof HTMLParagraphElement) void start(p, element);
+        }}>앞선 맥락 확인</button>
+      {recovery?.origin.paragraphId === p.id && <section className="space-y-3 rounded border p-4 text-base" aria-label="앞선 맥락">
+        {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
+        {recovery.kind === "no_previous" && <p role="status">첫 문단입니다. 이전 문단이 없습니다.</p>}
+        {recovery.kind === "error" && <p role="alert">{recovery.message}</p>}
+        {recovery.kind === "previous" && <>
+          <h2 className="font-semibold">{recovery.previous.ordinal}번째 문단 원문</h2>
+          <p>{recovery.previous.text}</p>
+          <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
+          {/* S4 closes the inline context; exact scroll restoration is S6. */}
+          <button className="rounded border px-3 py-2 text-sm" onClick={() => setRecovery(null)}>읽던 곳으로 복귀</button>
+        </>}
+      </section>}
+    </div>)}
+  </article>;
 }
 
 function Reader({ id }: { id: string }) {
@@ -98,9 +163,7 @@ function Reader({ id }: { id: string }) {
         <h1 className="mb-3 text-3xl font-bold">{state.data.document.title}</h1>
         <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {state.data.sessionId}</p>
         <Measurement key={state.data.sessionId} data={state.data} />
-        <article className="space-y-6 text-lg leading-8">
-          {state.data.paragraphs.map(p => <p key={p.id} data-ordinal={p.ordinal}>{p.text}</p>)}
-        </article>
+        <ContextReader key={state.data.sessionId} data={state.data} />
       </>}
     </main>
   );
