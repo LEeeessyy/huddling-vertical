@@ -40,7 +40,7 @@ function Measurement({ data }: { data: Reading }) {
   const button = "rounded border px-3 py-2 disabled:opacity-50";
   return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
-    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색, 복귀 및 선택적 자기보고 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
+    <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색, 복귀, 선택적 자기보고 및 세션 종료·만료 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
     <div className="flex flex-wrap gap-2">
       {consent === "granted" ? <button disabled={busy} className={button} onClick={() => choose("withdraw")}>동의 철회</button> : <>
@@ -317,6 +317,107 @@ function ContextReader({ data }: { data: Reading }) {
   </article>;
 }
 
+async function sessionAction(data: Reading, action: "touch" | "check" | "end", signal?: AbortSignal) {
+  const response = await fetch("/api/reading/session", {
+    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal,
+    body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken, documentId: data.document.id, action }),
+  });
+  const result = await response.json();
+  if (response.status === 403) return { status: "unavailable", recorded: false };
+  if (!response.ok) throw new Error(result.error);
+  return result as { status: string; recorded: boolean };
+}
+
+function ActiveReading({ data }: { data: Reading }) {
+  const [ending, setEnding] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const [error, setError] = useState("");
+  const stopping = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    let lastTouch = 0;
+    let inflight = false;
+    const controller = new AbortController();
+    async function check(action: "touch" | "check") {
+      if (!active || stopping.current || inflight || document.visibilityState !== "visible") return;
+      inflight = true;
+      try {
+        const result = await sessionAction(data, action, controller.signal);
+        if (!active || stopping.current) return;
+        if (result.status !== "active") {
+          stopping.current = true;
+          setClosed(true);
+        }
+      } catch {
+        // An offline reader can continue; the next check or server expiry
+        // handles the session without inventing an analytics event.
+      } finally {
+        inflight = false;
+      }
+    }
+    function activity() {
+      if (Date.now() - lastTouch < 30_000) return;
+      lastTouch = Date.now();
+      void check("touch");
+    }
+    function visibility() { if (document.visibilityState === "visible") void check("check"); }
+    window.addEventListener("pointerdown", activity);
+    window.addEventListener("keydown", activity);
+    window.addEventListener("scroll", activity, { passive: true });
+    document.addEventListener("visibilitychange", visibility);
+    const interval = window.setInterval(() => void check("check"), 60_000);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener("pointerdown", activity);
+      window.removeEventListener("keydown", activity);
+      window.removeEventListener("scroll", activity);
+      document.removeEventListener("visibilitychange", visibility);
+      window.clearInterval(interval);
+    };
+  }, [data]);
+
+  async function end() {
+    if (ending) return;
+    stopping.current = true;
+    setEnding(true);
+    setError("");
+    try {
+      const result = await sessionAction(data, "end", AbortSignal.timeout(8000));
+      if (!["ended", "expired", "unavailable"].includes(result.status)) throw new Error("종료 상태를 확인하지 못했습니다.");
+      // Full replacement clears tab-held reading state and avoids restoring
+      // the just-ended screen through client navigation history.
+      window.location.replace("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "종료 처리 실패");
+      setEnding(false);
+      stopping.current = false;
+    }
+  }
+
+  if (closed) return <section className="space-y-4">
+    <p role="status">읽기 세션이 만료되었거나 종료되었습니다. 이전 글과 위치를 다시 불러오지 않습니다.</p>
+    <button className="rounded border px-4 py-2" onClick={() => window.location.replace("/")}>홈으로 이동</button>
+  </section>;
+
+  return <>
+    <div className="sticky top-0 z-10 bg-white p-2 text-black dark:bg-black dark:text-white">
+      <button className="rounded border px-4 py-2 disabled:opacity-50" disabled={ending} onClick={() => void end()}>
+        {ending ? "종료 처리 중…" : "읽기 종료"}
+      </button>
+      {error && <div role="alert" className="text-sm">
+        <p>{error} 다시 시도하거나 홈으로 이동할 수 있습니다. 서버 정리는 만료 시 재시도됩니다.</p>
+        <button className="rounded border px-3 py-1" onClick={() => window.location.replace("/")}>홈으로 이동 (종료 확인 없이)</button>
+      </div>}
+    </div>
+    <h1 className="mb-3 text-3xl font-bold">{data.document.title}</h1>
+    <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {data.sessionId}</p>
+    <Measurement key={data.sessionId} data={data} />
+    <ContextReader key={data.sessionId} data={data} />
+  </>;
+}
+
 function Reader({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -358,12 +459,7 @@ function Reader({ id }: { id: string }) {
           setAttempt(n => n + 1);
         }}>다시 시도</button>
       </div>}
-      {state.kind === "ready" && <>
-        <h1 className="mb-3 text-3xl font-bold">{state.data.document.title}</h1>
-        <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {state.data.sessionId}</p>
-        <Measurement key={state.data.sessionId} data={state.data} />
-        <ContextReader key={state.data.sessionId} data={state.data} />
-      </>}
+      {state.kind === "ready" && <ActiveReading key={state.data.sessionId} data={state.data} />}
     </main>
   );
 }
