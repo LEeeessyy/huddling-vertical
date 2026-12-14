@@ -12,6 +12,47 @@ type Reading = {
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Reading };
 
+function Measurement({ data }: { data: Reading }) {
+  const [consent, setConsent] = useState<"unselected" | "granted" | "declined" | "withdrawn">("unselected");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function choose(action: "grant" | "decline" | "withdraw" | "test") {
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/measurement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken, version: "1", action }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      if (action === "grant" && result.granted) setConsent("granted");
+      if (action === "decline") setConsent("declined");
+      if (action === "withdraw") setConsent("withdrawn");
+      if (action === "test") setNotice(result.recorded ? "테스트 이벤트가 저장되었습니다." : "테스트 이벤트가 저장되지 않았습니다.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "처리 실패. 원문은 계속 읽을 수 있습니다.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const button = "rounded border px-3 py-2 disabled:opacity-50";
+  return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
+    <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
+    <p>이 읽기 세션에서 가명 ID와 테스트 행동 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
+    <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
+    <div className="flex flex-wrap gap-2">
+      {consent === "granted" ? <button disabled={busy} className={button} onClick={() => choose("withdraw")}>동의 철회</button> : <>
+        <button disabled={busy} className={button} onClick={() => choose("grant")}>동의</button>
+        <button disabled={busy} className={button} onClick={() => choose("decline")}>거절</button>
+      </>}
+      <button disabled={busy} className={button} onClick={() => choose("test")}>테스트 행동</button>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+  </section>;
+}
+
 function Reader({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -56,6 +97,7 @@ function Reader({ id }: { id: string }) {
       {state.kind === "ready" && <>
         <h1 className="mb-3 text-3xl font-bold">{state.data.document.title}</h1>
         <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {state.data.sessionId}</p>
+        <Measurement key={state.data.sessionId} data={state.data} />
         <article className="space-y-6 text-lg leading-8">
           {state.data.paragraphs.map(p => <p key={p.id} data-ordinal={p.ordinal}>{p.text}</p>)}
         </article>
