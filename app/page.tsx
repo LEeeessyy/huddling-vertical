@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ImportForm from "./import-form";
+import UrlImportForm from "./url-import-form";
 
 export default function Home() {
   return (
@@ -13,6 +14,7 @@ export default function Home() {
         <Link prefetch={false} className="app-button app-button-primary" href="/read/00000000-0000-4000-8000-000000000002">읽기 시작하기</Link>
       </section>
       <ImportForm />
+      <UrlImportForm />
     </main>
   );
 }
