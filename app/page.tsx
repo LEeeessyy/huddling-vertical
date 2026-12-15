@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ImportForm from "./import-form";
 import UrlImportForm from "./url-import-form";
+import PdfImportForm from "./pdf-import-form";
 
 export default function Home() {
   return (
@@ -15,6 +16,7 @@ export default function Home() {
       </section>
       <ImportForm />
       <UrlImportForm />
+      <PdfImportForm />
     </main>
   );
 }

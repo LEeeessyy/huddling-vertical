@@ -1,7 +1,7 @@
 // Only the active browser tab's memory; never persist a private reading token.
 export type ImportedReading = {
   document: { id: string; title: string; version: number };
-  paragraphs: { id: string; ordinal: number; text: string }[];
+  paragraphs: { id: string; ordinal: number; text: string; sourcePage?: number }[];
   sessionId: string;
   tabToken: string | null;
   analyticsGranted?: boolean;

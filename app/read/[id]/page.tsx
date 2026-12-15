@@ -267,7 +267,8 @@ function ContextReader({ data }: { data: Reading }) {
   }
 
   return <article className="space-y-6 text-lg leading-8">
-    {data.paragraphs.map(p => <div key={p.id} className="space-y-2">
+    {data.paragraphs.map((p, index) => <div key={p.id} className="space-y-2">
+      {p.sourcePage && data.paragraphs[index - 1]?.sourcePage !== p.sourcePage && <p className="text-sm opacity-70">PDF {p.sourcePage}페이지</p>}
       <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={-1}>{p.text}</p>
       <button className="rounded border px-3 py-1 text-sm disabled:opacity-50"
         aria-label={`${p.ordinal}번째 문단 앞선 맥락 확인`}
