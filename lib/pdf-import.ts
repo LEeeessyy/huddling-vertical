@@ -1,4 +1,5 @@
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { MAX_PDF_BYTES, MAX_PDF_PAGES } from "./pdf-limits";
 import { MAX_PARAGRAPHS, MAX_PARAGRAPH_BYTES, MAX_TXT_BYTES } from "./txt-import";
@@ -15,8 +16,9 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
     throw new PdfImportError("4MB 이하의 올바른 PDF 파일을 선택해주세요.");
   }
   // Resolve real filesystem paths at runtime so bundlers cannot substitute module IDs.
-  const runtimeRequire = process.getBuiltinModule("module").createRequire(path.join(process.cwd(), "package.json"));
-  const root = path.dirname(runtimeRequire.resolve("pdfjs-dist/package.json"));
+  const bundled = path.join(process.cwd(), "node_modules", "pdfjs-dist");
+  const root = existsSync(path.join(bundled, "cmaps")) ? bundled :
+    path.dirname(process.getBuiltinModule("module").createRequire(path.join(process.cwd(), "package.json")).resolve("pdfjs-dist/package.json"));
   const task = getDocument({
     data: bytes,
     cMapUrl: path.join(root, "cmaps") + path.sep,
