@@ -2,18 +2,14 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
-type Reading = {
-  document: { id: string; title: string; version: number };
-  paragraphs: { id: string; ordinal: number; text: string }[];
-  sessionId: string;
-  tabToken: string | null;
-};
+type Reading = ImportedReading;
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Reading };
 
 function Measurement({ data }: { data: Reading }) {
-  const [consent, setConsent] = useState<"unselected" | "granted" | "declined" | "withdrawn">("unselected");
+  const [consent, setConsent] = useState<"unselected" | "granted" | "declined" | "withdrawn">(data.analyticsGranted ? "granted" : "unselected");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   async function choose(action: "grant" | "decline" | "withdraw" | "test") {
@@ -402,7 +398,7 @@ function ActiveReading({ data }: { data: Reading }) {
   </section>;
 
   return <>
-    <div className="sticky top-0 z-10 bg-white p-2 text-black dark:bg-black dark:text-white">
+    <div className="reader-toolbar sticky top-0 z-10">
       <button className="rounded border px-4 py-2 disabled:opacity-50" disabled={ending} onClick={() => void end()}>
         {ending ? "종료 처리 중…" : "읽기 종료"}
       </button>
@@ -411,7 +407,7 @@ function ActiveReading({ data }: { data: Reading }) {
         <button className="rounded border px-3 py-1" onClick={() => window.location.replace("/")}>홈으로 이동 (종료 확인 없이)</button>
       </div>}
     </div>
-    <h1 className="mb-3 text-3xl font-bold">{data.document.title}</h1>
+    <h1 className="mb-3">{data.document.title}</h1>
     <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {data.sessionId}</p>
     <Measurement key={data.sessionId} data={data} />
     <ContextReader key={data.sessionId} data={data} />
@@ -429,6 +425,8 @@ function Reader({ id }: { id: string }) {
     // cancels the initial effect before any session is created.
     const timer = window.setTimeout(async () => {
       try {
+        const imported = consumeReading(id);
+        if (imported) { window.scrollTo(0, 0); setState({ kind: "ready", data: imported }); return; }
         const response = await fetch("/api/read/" + encodeURIComponent(id), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -450,7 +448,7 @@ function Reader({ id }: { id: string }) {
   }, [id, attempt]);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-6 py-10">
+    <main className="reader-page mx-auto w-full max-w-2xl px-6 py-10">
       {state.kind === "loading" && <p role="status">원문을 불러오는 중…</p>}
       {state.kind === "error" && <div role="alert">
         <p>{state.message}</p>
