@@ -1,6 +1,5 @@
 import { importUrl } from "@/lib/url-import";
 
-export const runtime = "nodejs";
 function reply(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
