@@ -1,12 +1,12 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { reconstructPdfParagraphs, type PdfLine } from "./pdf-paragraphs";
 import { MAX_PDF_BYTES, MAX_PDF_PAGES } from "./pdf-limits";
 import { MAX_PARAGRAPHS, MAX_PARAGRAPH_BYTES, MAX_TXT_BYTES } from "./txt-import";
 
 export class PdfImportError extends Error {}
 
-type PdfParagraph = { text: string; sourcePage: number };
 const encoder = new TextEncoder();
 
 // PDF.js receives bytes only; it never loads a user-controlled URL or renders a PDF.
@@ -29,7 +29,8 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
     stopAtErrors: true,
     useWasm: false,
   });
-  const paragraphs: PdfParagraph[] = [];
+  const pages: PdfLine[][] = [];
+  let lineCount = 0;
   let totalBytes = 0;
   const stopAt = Date.now() + 20_000;
   let timedOut = false;
@@ -46,22 +47,29 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
       const page = await doc.getPage(pageNo);
       const stream = page.streamTextContent();
       const reader = stream.getReader();
-      const before = paragraphs.length;
+      const lines: PdfLine[] = [];
       let line = "";
       let previousY: number | undefined;
       let previousEnd: number | undefined;
+      let startX = 0;
+      let lineHeight = 1;
       function flush() {
-        const text = line.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
+        const text = line.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+        const y = previousY, end = previousEnd, x = startX, height = lineHeight;
         line = "";
         previousY = undefined;
         previousEnd = undefined;
-        if (!text) return;
+        lineHeight = 1;
+        if (!text.trim() || y === undefined || end === undefined) return;
+        if (text.includes("\uFFFD")) {
+          throw new PdfImportError("문자를 정확히 추출할 수 없습니다. 다른 형식의 원문을 이용해주세요.");
+        }
         const size = encoder.encode(text).length;
         totalBytes += size;
-        if (size > MAX_PARAGRAPH_BYTES || paragraphs.length >= MAX_PARAGRAPHS || totalBytes > MAX_TXT_BYTES) {
+        if (size > MAX_PARAGRAPH_BYTES || ++lineCount > 30_000 || totalBytes > MAX_TXT_BYTES) {
           throw new PdfImportError("추출한 원문이 읽기 분량 제한을 초과했습니다.");
         }
-        paragraphs.push({ text, sourcePage: pageNo });
+        lines.push({ text, x, end, y, height, sourcePage: pageNo });
       }
       try {
         while (true) {
@@ -72,8 +80,18 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
             if (!("str" in item)) continue;
             const x = item.transform[4];
             const y = item.transform[5];
-            const height = Math.max(1, Math.abs(item.height));
+            if (!item.str) { if (item.hasEOL) flush(); continue; }
+            const height = Math.max(1, Math.abs(item.height), Math.abs(item.transform[3]));
+            if (![x, y, height, item.width].every(Number.isFinite) ||
+                Math.abs(item.transform[1]) > height * 0.2 || Math.abs(item.transform[2]) > height * 0.2) {
+              throw new PdfImportError("복잡한 PDF 레이아웃의 문단을 안전하게 복원할 수 없습니다.");
+            }
             if (previousY !== undefined && Math.abs(y - previousY) > height * 0.6) flush();
+            if (previousEnd !== undefined && x - previousEnd > height * 6) {
+              throw new PdfImportError("다단 또는 표가 포함된 PDF는 문단을 정확히 복원하기 어렵습니다.");
+            }
+            if (previousY === undefined) startX = x;
+            lineHeight = Math.max(lineHeight, height);
             if (line && previousEnd !== undefined && x - previousEnd > height * 0.15 &&
               !/\s$/.test(line) && !/^\s/.test(item.str)) line += " ";
             line += item.str;
@@ -92,11 +110,15 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
         page.cleanup();
       }
       // Reject incomplete text extraction rather than silently omitting image-only pages.
-      if (paragraphs.length === before) {
+      if (!lines.length) {
         throw new PdfImportError(`${pageNo}페이지에서 읽을 텍스트를 찾지 못했습니다. 스캔본은 지원하지 않습니다.`);
       }
+      pages.push(lines);
     }
-    if (encoder.encode(JSON.stringify(paragraphs)).length > MAX_TXT_BYTES) throw new PdfImportError("추출한 원문이 읽기 분량 제한을 초과했습니다.");
+    const paragraphs = reconstructPdfParagraphs(pages);
+    if (!paragraphs.length || paragraphs.length > MAX_PARAGRAPHS ||
+        paragraphs.some(p => encoder.encode(p.text).length > MAX_PARAGRAPH_BYTES) ||
+        encoder.encode(JSON.stringify(paragraphs)).length > MAX_TXT_BYTES) throw new PdfImportError("추출한 원문이 읽기 분량 제한을 초과했습니다.");
     const title = name.replace(/\.pdf$/i, "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 150) || "PDF 원문";
     return { title, paragraphs };
   } catch (error) {
@@ -109,3 +131,4 @@ export async function parsePdf(bytes: Uint8Array, name: string) {
     await task.destroy().catch(() => {});
   }
 }
+

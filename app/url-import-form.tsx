@@ -23,6 +23,7 @@ export default function UrlImportForm(){
     <p className="text-sm">로그인·유료벽이 있는 글은 가져올 수 없습니다. 비로그인 원문은 세션 종료 또는 만료 시 정리합니다.</p>
     <label className="block"><input name="measure" type="checkbox" value="yes" disabled={busy}/> 선택적 행동 측정에 동의합니다. 원문·출처 URL은 분석 로그에 포함하지 않습니다.</label>
     <button type="submit" disabled={busy} className="app-button app-button-primary disabled:opacity-50">{busy?"URL 가져오는 중…":"URL 가져오기"}</button>
-    {error&&<p role="alert">{error}</p>}
+    {error&&<div role="alert" className="space-y-2"><p>{error}</p><p className="text-sm">공개 글의 본문을 파일로 저장할 수 있다면 아래 PDF·DOCX 또는 위 TXT 가져오기를 이용해주세요.</p></div>}
   </form>;
 }
+
