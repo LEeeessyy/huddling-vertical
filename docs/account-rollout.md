@@ -9,15 +9,16 @@
 
 ## 1. 테스트 DB에 적용
 1. 기존 S2–S13 마이그레이션이 적용된 별도 Supabase 프로젝트 또는 격리된 테스트 DB를 준비한다.
-2. SQL Editor에서 `supabase/migrations/20261220001400_s14_s15_ai_disabled.sql` 전체를 실행한다. 성공 확인.
-3. `supabase/migrations/20261220001600_s16_s19_s21_account_reading.sql` 전체를 실행한다. 성공 확인. 두 파일 모두 트랜잭션이므로 실패하면 오류를 기록하고 수정 후 재실행한다.
-4. RLS 정책, 함수 실행 권한, 계정 삭제 트리거가 생성되었는지 확인한다.
-5. Vercel 별도 테스트 환경에 해당 테스트 Supabase URL/공개 키와 다음 서버 전용 환경 변수를 설정한다.
+2. SQL Editor에서 `supabase/migrations/20261220001400_s14_ai_choice.sql` (S14) 전체를 실행한다. 성공 확인.
+3. 별도 쿼리에서 `supabase/migrations/20261220001500_s15_ai_recommend_disabled.sql` (S15) 전체를 실행한다. 성공 확인.
+4. `supabase/migrations/20261220001600_s16_s19_s21_account_reading.sql` 전체를 실행한다. 성공 확인. 세 파일 모두 트랜잭션이므로 실패하면 오류를 기록하고 수정 후 재실행한다. 운영 DB는 별도 테스트 검증을 우선하며, 변경 없이 DDL 확인만 하려면 각 파일의 마지막 commit;을 rollback;으로 바꿔 실행한다.
+5. RLS 정책, 함수 실행 권한, 계정 삭제 트리거가 생성되었는지 확인한다.
+6. Vercel 별도 테스트 환경에 해당 테스트 Supabase URL/공개 키와 다음 서버 전용 환경 변수를 설정한다.
    - SUPABASE_SERVICE_ROLE_KEY: 테스트 Supabase의 서비스 역할 키. NEXT_PUBLIC 접두사 금지.
    - ACCOUNT_REAUTH_SECRET: 충분히 무작위인 32자 이상 비밀값. 브라우저·채팅·Git에 노출 금지.
    - READING_ACCOUNT_ENABLED=true: 테스트 환경에서만 활성화.
    - AUTH_APP_URL: 테스트 배포 주소. 기존 Supabase 이메일 인증 리디렉션 허용 목록에 /auth/callback을 등록.
-6. 재배포 후 아래 항목 확인.
+7. 재배포 후 아래 항목 확인.
 
 ## 2. 완료 조건 검증
 - S14: 계정/비로그인에서 AI 안내·거절·철회 후 직접 탐색 및 복귀 정상. AI 동의 시도도 실제 동의/외부 요청이 생기지 않음.
