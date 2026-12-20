@@ -1,3 +1,4 @@
+import { readingAuthorization } from "@/lib/reading-account";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
         (tabToken !== null && (typeof tabToken !== "string" || tabToken.length !== 72)) ||
         typeof feedbackProof !== "string" || !/^[a-f0-9]{64}$/.test(feedbackProof) ||
         !["ready", "difficult"].includes(choice)) return reply({ error: "유효하지 않은 자기보고 요청입니다." }, 400);
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request, tabToken);
     const response = await fetch(new URL("/rest/v1/rpc/recovery_feedback_s7", url), {
       method: "POST", cache: "no-store",
       headers: { apikey: key, ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
@@ -31,3 +32,4 @@ export async function POST(request: Request) {
     return reply({ error: "응답을 처리하지 못했습니다. 계속 읽을 수 있습니다." }, 502);
   }
 }
+

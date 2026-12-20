@@ -1,3 +1,4 @@
+import { readingAuthorization, accountEnabled } from "@/lib/reading-account";
 import { importUrl } from "@/lib/url-import";
 
 function reply(body: unknown, status = 200) {
@@ -16,11 +17,12 @@ export async function POST(request: Request) {
     let article;
     try { article=await importUrl(data.url); }
     catch(error){return reply({error:error instanceof Error && /[가-힣]/.test(error.message)?error.message:"공개 아티클에 연결하지 못했습니다."},400);}
-    const auth=request.headers.get("authorization");
+    const auth=await readingAuthorization(request);
     const response=await fetch(new URL("/rest/v1/rpc/import_url_s11",url),{method:"POST",cache:"no-store",signal:AbortSignal.timeout(12000),headers:{apikey:key,...(auth?{Authorization:auth}:{}),"Content-Type":"application/json"},body:JSON.stringify({p_title:article.title,p_paragraphs:article.paragraphs,p_source_url:article.sourceUrl,p_measure:data.measure===true})});
     if(!response.ok)return reply({error:"원문 저장을 완료하지 못했습니다."},502);
     const reading=await response.json();
     if(!reading?.document?.id)return reply({error:"원문 저장을 완료하지 못했습니다."},502);
-    return reply(reading);
+    return reply({ ...reading, accountOwned: accountEnabled() && Boolean(auth) && reading.tabToken === null });
   }catch{return reply({error:"URL 가져오기에 실패했습니다."},400);}
 }
+

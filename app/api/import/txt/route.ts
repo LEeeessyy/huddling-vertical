@@ -1,3 +1,4 @@
+import { readingAuthorization, accountEnabled } from "@/lib/reading-account";
 import { MAX_TXT_BYTES, parseTxt } from "@/lib/txt-import";
 
 function reply(body: unknown, status = 200) {
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     let parsed;
     try { parsed = parseTxt(new Uint8Array(await file.arrayBuffer()), file.name); }
     catch (error) { return reply({ error: error instanceof Error ? error.message : "파일을 읽지 못했습니다." }, 400); }
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request);
     const result = await fetch(new URL("/rest/v1/rpc/import_txt_s10", url), {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(12000),
       headers: { apikey: key, ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
@@ -48,8 +49,9 @@ export async function POST(request: Request) {
     if (!result.ok) return reply({ error: "원문 저장을 완료하지 못했습니다." }, 502);
     const reading = await result.json();
     if (!reading?.document?.id) return reply({ error: "원문 저장을 완료하지 못했습니다." }, 502);
-    return reply(reading);
+    return reply({ ...reading, accountOwned: accountEnabled() && Boolean(auth) && reading.tabToken === null });
   } catch {
     return reply({ error: "파일을 가져오지 못했습니다. 다시 시도해주세요." }, 400);
   }
 }
+

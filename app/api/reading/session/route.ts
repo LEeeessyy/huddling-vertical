@@ -1,3 +1,4 @@
+import { readingAuthorization } from "@/lib/reading-account";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     if (!isUuid(sessionId) || !isUuid(documentId) ||
       (tabToken !== null && (typeof tabToken !== "string" || tabToken.length !== 72)) ||
       !["touch", "check", "end"].includes(action)) return reply({ error: "유효하지 않은 읽기 세션 요청입니다." }, 400);
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request, tabToken);
     const response = await fetch(new URL("/rest/v1/rpc/reading_session_s8", url), {
       method: "POST", cache: "no-store",
       headers: { apikey: key, ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
@@ -28,3 +29,4 @@ export async function POST(request: Request) {
     return reply({ error: "읽기 세션 요청에 실패했습니다." }, 502);
   }
 }
+

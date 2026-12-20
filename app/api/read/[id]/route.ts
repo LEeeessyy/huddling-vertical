@@ -1,3 +1,4 @@
+import { readingAuthorization, accountEnabled, readingRpc } from "@/lib/reading-account";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function reply(body: unknown, status = 200) {
@@ -18,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (token !== undefined && (typeof token !== "string" || token.length !== 72)) {
       return reply({ error: "유효하지 않은 읽기 세션입니다." }, 400);
     }
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request, typeof token === "string" ? token : null);
     const result = await fetch(new URL("/rest/v1/rpc/open_reading_s2", url), {
       method: "POST",
       cache: "no-store",
@@ -32,8 +33,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!result.ok) return reply({ error: "글을 불러오지 못했습니다." }, 502);
     const data: unknown = await result.json();
     if (data === null) return reply({ error: "글을 찾을 수 없거나 접근 권한이 없습니다." }, 404);
+    if (accountEnabled() && auth) {
+      const position = await readingRpc("read_position_s18", { p_document_id: id }, auth);
+      const payload = data as { paragraphs?: Array<{id:string}> };
+      return reply({ ...payload, paragraphs: payload.paragraphs?.map(p => ({...p,sourcePage:position?.sourcePages?.[p.id]})), accountOwned: position?.accountOwned === true,
+        resumePosition: position?.position ?? null });
+    }
     return reply(data);
   } catch {
     return reply({ error: "글을 불러오지 못했습니다. 다시 시도해주세요." }, 502);
   }
 }
+

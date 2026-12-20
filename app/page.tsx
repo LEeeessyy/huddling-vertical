@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HomeAccountLinks from "./home-account-links";
 import ImportForm from "./import-form";
 import UrlImportForm from "./url-import-form";
 import DocxImportForm from "./docx-import-form";
@@ -11,6 +12,7 @@ export default function Home() {
         <p className="text-xs tracking-widest">HUDDLING CLUB</p>
         <Link href="/login" className="text-sm underline">로그인</Link>
       </div>
+      <HomeAccountLinks />
       <h1 className="text-2xl font-semibold">읽기의 흐름을 이어가요</h1>
       <p className="mb-4">긴 글을 읽다가 맥락이 흐려지면 앞선 내용을 확인하고 읽던 자리로 돌아오세요.</p>
       <section className="app-card space-y-4">
@@ -25,3 +27,4 @@ export default function Home() {
     </main>
   );
 }
+

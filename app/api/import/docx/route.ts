@@ -1,3 +1,4 @@
+import { readingAuthorization, accountEnabled } from "@/lib/reading-account";
 import { MAX_DOCX_BYTES } from "@/lib/docx-limits";
 import { parseDocx, DocxImportError } from "@/lib/docx-import";
 
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
     try { parsed = await parseDocx(new Uint8Array(await file.arrayBuffer()), file.name); }
     catch (error) { return reply({ error: error instanceof DocxImportError ? error.message : "DOCX 원문을 추출하지 못했습니다." }, 400); }
     // Raw uploaded bytes are kept in request memory only; only extracted text is stored.
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request);
     const response = await fetch(new URL("/rest/v1/rpc/import_docx_s13", url), {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(12_000),
       headers: { apikey: key, ...(auth ? { Authorization: auth } : {}), "Content-Type": "application/json" },
@@ -49,8 +50,9 @@ export async function POST(request: Request) {
     if (!response.ok) return reply({ error: "원문 저장을 완료하지 못했습니다." }, 502);
     const reading = await response.json();
     if (!reading?.document?.id) return reply({ error: "원문 저장을 완료하지 못했습니다." }, 502);
-    return reply(reading);
+    return reply({ ...reading, accountOwned: accountEnabled() && Boolean(auth) && reading.tabToken === null });
   } catch {
     return reply({ error: "DOCX를 가져오지 못했습니다. 다시 시도해주세요." }, 400);
   }
 }
+

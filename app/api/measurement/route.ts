@@ -1,3 +1,4 @@
+import { readingAuthorization } from "@/lib/reading-account";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function reply(body: unknown, status = 200) {
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
         version !== "1" || !["grant", "decline", "withdraw", "test"].includes(action)) {
       return reply({ error: "유효하지 않은 요청입니다." }, 400);
     }
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request, tabToken);
     const response = await fetch(new URL("/rest/v1/rpc/measurement_s3", url), {
       method: "POST",
       cache: "no-store",
@@ -30,3 +31,4 @@ export async function POST(request: Request) {
     return reply({ error: "측정 설정을 처리하지 못했습니다." }, 502);
   }
 }
+

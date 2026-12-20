@@ -4,6 +4,9 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
+import AiChoice from "./ai-choice";
+import { ConnectReading, usePositionTracking } from "./account-reading";
+
 type Reading = ImportedReading;
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Reading };
@@ -110,7 +113,7 @@ function RecoveryFeedback({ data, target }: { data: Reading; target: FeedbackTar
   </section>;
 }
 
-function ContextReader({ data }: { data: Reading }) {
+function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; blocked: boolean; onStart: (origin: Origin) => Promise<void>; onEnd: () => void }) {
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const pending = useRef(false);
   const [navigating, setNavigating] = useState(false);
@@ -123,7 +126,7 @@ function ContextReader({ data }: { data: Reading }) {
   const resultPending = useRef<"success" | "fail" | "cancel" | null>(null);
   const [hasPendingResult, setHasPendingResult] = useState(false);
   async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
-    if (pending.current || recovery?.kind === "previous") return;
+    if (blocked || pending.current || recovery?.kind === "previous") return;
     pending.current = true;
     setNavigationNotice("");
     setReturnError("");
@@ -136,6 +139,7 @@ function ContextReader({ data }: { data: Reading }) {
     const origin = { paragraphId: paragraph.id, version: data.document.version, offset };
     setRecovery({ kind: "loading", origin });
     try {
+      await onStart(origin);
       const response = await fetch("/api/recovery", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: data.sessionId, tabToken: data.tabToken,
@@ -144,13 +148,14 @@ function ContextReader({ data }: { data: Reading }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      if (result.kind === "no_previous") setRecovery({ kind: "no_previous", origin });
+      if (result.kind === "no_previous") { setRecovery({ kind: "no_previous", origin }); onEnd(); }
       else if (result.kind === "previous") setRecovery({
         kind: "previous", origin, previous: result.previous, attemptId: result.attemptId, proof: result.proof, recorded: result.recorded,
       });
       else throw new Error("맥락 확인 결과를 처리하지 못했습니다.");
     } catch (error) {
       setRecovery({ kind: "error", origin, message: error instanceof Error ? error.message : "맥락 확인 실패" });
+      onEnd();
     } finally {
       pending.current = false;
     }
@@ -249,6 +254,7 @@ function ContextReader({ data }: { data: Reading }) {
       } else {
         setRecovery(null);
         setHideContext(false);
+        onEnd();
         if (outcome === "success" && typeof result.feedbackProof === "string") {
           setFeedback({ originId: active.origin.paragraphId, version: active.origin.version,
             attemptId: active.attemptId, proof: result.feedbackProof });
@@ -272,7 +278,7 @@ function ContextReader({ data }: { data: Reading }) {
       <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={-1}>{p.text}</p>
       <button className="rounded border px-3 py-1 text-sm disabled:opacity-50"
         aria-label={`${p.ordinal}번째 문단 앞선 맥락 확인`}
-        disabled={recovery?.kind === "loading" || recovery?.kind === "previous"}
+        disabled={blocked || recovery?.kind === "loading" || recovery?.kind === "previous"}
         onClick={() => {
           const element = document.getElementById(`paragraph-${p.id}`);
           if (element instanceof HTMLParagraphElement) void start(p, element);
@@ -298,6 +304,8 @@ function ContextReader({ data }: { data: Reading }) {
           {!data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal) && <p className="text-sm">첫 문단입니다.</p>}
           {!data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < p.ordinal) && <p className="text-sm">출발 직전 문단입니다.</p>}
           {navigating && <p role="status">문단을 불러오는 중…</p>}
+          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
+            attemptId={recovery.attemptId} proof={recovery.proof} />
           {navigationNotice && <p role="status">{navigationNotice}</p>}
           <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
           {returnError && <p role="alert">{returnError}</p>}
@@ -325,7 +333,18 @@ async function sessionAction(data: Reading, action: "touch" | "check" | "end", s
   return result as { status: string; recorded: boolean };
 }
 
-function ActiveReading({ data }: { data: Reading }) {
+function ActiveReading({ data, onConnected }: { data: Reading; onConnected: () => void }) {
+  const tracking = usePositionTracking(data);
+  const [exploring, setExploring] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const connectingRef = useRef(false);
+  function connectionBusy(value:boolean) { connectingRef.current=value;setConnecting(value); }
+  async function pausePosition(origin: Origin) {
+    tracking.setPaused(true);
+    setExploring(true);
+    await tracking.save(origin, true);
+  }
+  function resumePosition() { tracking.setPaused(false); setExploring(false); }
   const [ending, setEnding] = useState(false);
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState("");
@@ -337,11 +356,11 @@ function ActiveReading({ data }: { data: Reading }) {
     let inflight = false;
     const controller = new AbortController();
     async function check(action: "touch" | "check") {
-      if (!active || stopping.current || inflight || document.visibilityState !== "visible") return;
+      if (!active || stopping.current || connectingRef.current || inflight || document.visibilityState !== "visible") return;
       inflight = true;
       try {
         const result = await sessionAction(data, action, controller.signal);
-        if (!active || stopping.current) return;
+        if (!active || stopping.current || connectingRef.current) return;
         if (result.status !== "active") {
           stopping.current = true;
           setClosed(true);
@@ -376,11 +395,12 @@ function ActiveReading({ data }: { data: Reading }) {
   }, [data]);
 
   async function end() {
-    if (ending) return;
+    if (ending || connectingRef.current) return;
     stopping.current = true;
     setEnding(true);
     setError("");
     try {
+      await tracking.save();
       const result = await sessionAction(data, "end", AbortSignal.timeout(8000));
       if (!["ended", "expired", "unavailable"].includes(result.status)) throw new Error("종료 상태를 확인하지 못했습니다.");
       // Full replacement clears tab-held reading state and avoids restoring
@@ -400,7 +420,7 @@ function ActiveReading({ data }: { data: Reading }) {
 
   return <>
     <div className="reader-toolbar sticky top-0 z-10">
-      <button className="rounded border px-4 py-2 disabled:opacity-50" disabled={ending} onClick={() => void end()}>
+      <button className="rounded border px-4 py-2 disabled:opacity-50" disabled={ending || connecting} onClick={() => void end()}>
         {ending ? "종료 처리 중…" : "읽기 종료"}
       </button>
       {error && <div role="alert" className="text-sm">
@@ -410,8 +430,11 @@ function ActiveReading({ data }: { data: Reading }) {
     </div>
     <h1 className="mb-3">{data.document.title}</h1>
     <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {data.sessionId}</p>
+    <ConnectReading data={data} blocked={exploring || ending} onConnected={onConnected} onBusy={connectionBusy} />
+    {data.accountOwned && <p className="text-sm">계정에 저장된 글 · <a href="/recent" className="underline">최근 글</a></p>}
+    {tracking.notice && <p role="status" className="text-sm">{tracking.notice}</p>}
     <Measurement key={data.sessionId} data={data} />
-    <ContextReader key={data.sessionId} data={data} />
+    <ContextReader key={data.sessionId} data={data} onStart={pausePosition} onEnd={resumePosition} blocked={connecting || ending} />
   </>;
 }
 
@@ -458,7 +481,8 @@ function Reader({ id }: { id: string }) {
           setAttempt(n => n + 1);
         }}>다시 시도</button>
       </div>}
-      {state.kind === "ready" && <ActiveReading key={state.data.sessionId} data={state.data} />}
+      {state.kind === "ready" && <ActiveReading key={state.data.sessionId} data={state.data} onConnected={() =>
+        setState(previous => previous.kind === "ready" ? { kind:"ready", data:{...previous.data, tabToken:null,accountOwned:true,resumePosition:null} } : previous)} />}
     </main>
   );
 }
@@ -471,3 +495,4 @@ function RouteReader() {
 export default function ReadPage() {
   return <Suspense fallback={<main className="p-6"><p role="status">원문을 불러오는 중…</p></main>}><RouteReader /></Suspense>;
 }
+

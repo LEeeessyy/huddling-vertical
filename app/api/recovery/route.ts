@@ -1,3 +1,4 @@
+import { readingAuthorization } from "@/lib/reading-account";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: unknown): value is string => typeof value === "string" && uuid.test(value);
 
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
         (tabToken !== null ? offset !== null : typeof offset !== "number" || !Number.isFinite(offset) || offset < 0 || offset > 1)) {
       return reply({ error: "유효하지 않은 문단 또는 세션입니다." }, 400);
     }
-    const auth = request.headers.get("authorization");
+    const auth = await readingAuthorization(request, tabToken);
     const response = await fetch(new URL("/rest/v1/rpc/start_recovery_s4", url), {
       method: "POST",
       cache: "no-store",
@@ -33,3 +34,4 @@ export async function POST(request: Request) {
     return reply({ error: "앞선 맥락을 불러오지 못했습니다." }, 502);
   }
 }
+
