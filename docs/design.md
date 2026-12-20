@@ -1,6 +1,6 @@
 # 글잇 — Design Guide
 
-> v1.0 · 2026-12-20 · 12개 디자인 의사결정 및 주색 재선정 확정
+> v1.1 · 2026-12-20 · 12개 디자인 의사결정 및 주색 재선정 확정
 > 제품명: **글잇** (허들링 클럽은 참여 모임명).  
 > 관련 기획: [PRD](04_prd.md), [도메인 스토리](03_domain-story.md), [구현 결정](decisions.md), [버티컬 슬라이스](slices.md).
 > 검토용 화면: [Design Lab /drafts/lab](https://geulit-design-lab.tinyheart16.chatgpt.site/drafts/lab/).
@@ -67,7 +67,7 @@
 - 본문 문단을 개별 카드·테두리로 나누지 않는다. 반응형에서도 동일한 세로 리듬을 유지한다.
 
 ### 3.3 타이포그래피 (일반 UI)
-서체: SUIT Variable (국문, 웹폰트 연결 및 라이선스 확인 후 적용). 시스템 sans-serif 폴백. 일반 UI와 읽기 뷰어 토큰 분리.
+서체: **Pretendard Variable** (Pretendard 가변 웹폰트, 일반 UI와 읽기 뷰어 공통). 시스템 sans-serif 폴백. [공식 Pretendard 저장소](https://github.com/orioncactus/pretendard), SIL Open Font License 1.1. 웹폰트는 자체 호스팅을 우선하며 라이선스 문구를 함께 보존한다. 일반 UI와 읽기 뷰어 토큰(크기·행간)은 분리한다.
 
 | 요소 | 크기 | 굵기 제안 |
 | --- | ---: | ---: |
@@ -93,7 +93,7 @@
 ```css
 .article {
   max-width: 736px;
-  font-family: 'SUIT Variable', -apple-system, sans-serif;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif;
   font-size: 19px;
   font-weight: 400;
   line-height: 1.8;
@@ -196,4 +196,4 @@
 ## 12. 선택 기록
 Q1 B 보통 · Q2 C 면+옅은 선 · Q3 B 약간 둥글게 · Q4 B 균형형 · Q5 C 핵심 수치만 강조 · Q6 A 주색 최소 사용, Q6-1 B 인디고 블루 #505AC1 · Q7 B 옅은 바탕 · Q8 D 배지+아이콘+텍스트 · Q9 A 하단 토스트 · Q10 B 가변 3단 + 모바일 3단 탭 · Q11 B 사물 의인화(2D 에디토리얼) · Q12 B 데이터+일러스트.
 
-**미리보기에서 확인:** 디자인 랩의 버튼, 카드, 표 1행, 배지, 하단 토스트, 읽기 본문, 반응형 패널 및 향후 성취 화면. 사용하는 데이터는 예시이며 SUIT 웹폰트 연결·캐릭터 최종 원화·반응형 경계값 등은 후속 검증한다.
+**미리보기에서 확인:** 디자인 랩의 버튼, 카드, 표 1행, 배지, 하단 토스트, 읽기 본문, 반응형 패널 및 향후 성취 화면. 사용하는 데이터는 예시이며 Pretendard 웹폰트는 디자인 랩에 자체 호스팅하며, 운영 UI 적용·캐릭터 최종 원화·반응형 경계값 등은 후속 검증한다.
