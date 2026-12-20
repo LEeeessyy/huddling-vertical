@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Unmodified, pinned third-party source; lint the integration and tests.
+    "vendor/mozilla-readability/*.cjs",
   ]),
 ]);
 

@@ -5,6 +5,7 @@ import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 import ipaddr from "ipaddr.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import { MAX_PARAGRAPHS, MAX_PARAGRAPH_BYTES, MAX_TXT_BYTES } from "./txt-import";
+import { readabilityContent } from "./url-readability";
 
 const MAX_HTML = 2_000_000;
 type Node = DefaultTreeAdapterMap["node"];
@@ -104,74 +105,205 @@ async function getPage(url: URL, deadline: number) {
 const tags = (node: Node) => 'tagName' in node ? node.tagName : '';
 const attrs = (node: Node) => 'attrs' in node ? Object.fromEntries(node.attrs.map(a => [a.name,a.value])) : {};
 const children = (node: Node): Node[] => 'childNodes' in node ? node.childNodes : [];
-const excluded = new Set(['script','style','noscript','template','nav','footer','header','aside','form','button','iframe','svg','dialog']);
-const noise = /(?:^|[\s_-])(?:ads?|advertisement|related|recommendations?|share|social|comments?|cookie|breadcrumb|navigation|sidebar|newsletter|promotion)(?:$|[\s_-])/i;
+const excluded = new Set(['script','style','noscript','template','nav','footer','header','aside','form','button','iframe','svg','dialog','object','embed','input','select','textarea','canvas','video','audio','menu']);
+const noise = /(?:^|[\s_-])(?:ads?|advert(?:isement|ising)?|related|recommendations?|share|social|comments?|cookie|breadcrumb|navigation|sidebar|newsletter|promotion|menu|hidden|sponsored)(?:$|[\s_-])/i;
 const bodyHint = /(?:^|[\s_-])(?:article[-_ ]?(?:body|content|text)|post[-_ ]?(?:body|content)|entry[-_ ]?content|news[-_ ]?(?:body|content)|story[-_ ]?(?:body|content)|content[-_ ]?body|articleBody|articleContent|newsContent|postContent|entryContent)(?:$|[\s_-])/i;
-function hidden(node: Node) { const a = attrs(node); return excluded.has(tags(node)) || noise.test(`${a.id??''} ${a.class??''}`) || 'hidden' in a || a['aria-hidden']==='true' || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(a.style??''); }
-function content(node: Node): string { if (hidden(node)) return ''; if ('value' in node && node.nodeName === '#text') return node.value.replace(/\s+/g, ' '); if (tags(node)==='br') return '\n'; return children(node).map(content).join(''); }
-function walk(node: Node, fn: (n: Node)=>void) { fn(node); for (const child of children(node)) walk(child,fn); }
-export function extractArticle(html: string) {
-  const doc = parse(html); let blocked = false; let title = ''; let heading = ''; const roots: Node[] = [];
-  walk(doc, n => {
-    const t = tags(n), a = attrs(n);
-    if (t==='title') title ||= content(n).trim();
-    if (t==='h1') heading ||= content(n).trim();
-    if (t==='article' || t==='main' || a.role==='main' || a.itemprop==='articleBody' || bodyHint.test(`${a.id??''} ${a.class??''}`)) roots.push(n);
-    if ((t==='meta' && /isAccessibleForFree/i.test(a.itemprop??'') && a.content==='false') || /(?:^|[\s_-])(paywall|subscriber-only|subscription-wall|metered-content)(?:$|[\s_-])/i.test(`${a.id??''} ${a.class??''}`) || (t==='script' && a.type==='application/ld+json' && /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(children(n).map(c => 'value' in c ? c.value : '').join('')))) blocked = true;
-  });
-  if (blocked) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
-  const normalize = (value: string) => value.replace(/\s+/g,' ').trim();
-  const blockTags = new Set(['p','h2','h3','h4','li','blockquote','div','section','article','main']);
-  function collect(root: Node) {
-    const paragraphs: string[] = [];
-    let rootHeading = '';
-    let linkChars = 0;
-    function visit(n: Node) {
-      if (hidden(n)) return;
-      const t = tags(n);
-      if (t==='h1') { rootHeading ||= normalize(content(n)); return; }
-      if (t==='a') { linkChars += normalize(content(n)).length; return; }
-      if (['p','h2','h3','h4','li','blockquote'].includes(t) ||
-          (t==='div' && !children(n).some(c => blockTags.has(tags(c))))) {
-        const raw = content(n);
-        const text = normalize(raw);
-        // A leaf div is only considered if it contains real prose, not UI labels.
-        if (text && (t!=='div' || text.length>=30)) {
-          const pieces = raw.split(/\n\s*\n/).map(normalize).filter(Boolean);
-          paragraphs.push(...pieces);
-          walk(n, child => { if (tags(child)==='a') linkChars += normalize(content(child)).length; });
-        }
-        return;
-      }
-      for (const c of children(n)) visit(c);
+const accessText = /(?:subscribe|sign in|log in)\s+to\s+(?:continue|read|unlock)|구독.{0,20}(?:계속 읽|전체 기사)|로그인.{0,12}(?:계속 읽|전체 기사)/i;
+const accessMarker = /(?:^|[\s_-])(paywall|subscriber-only|subscription-wall|metered-content|login-wall|signin-wall)(?:$|[\s_-])/i;
+const normalize = (value: string) => value.replace(/\s+/g,' ').trim();
+const blockTags = new Set(['p','h1','h2','h3','h4','h5','h6','li','blockquote','div','section','article','main','ul','ol','dl','dt','dd','pre','figure','figcaption']);
+const proseTags = new Set(['p','h2','h3','h4','h5','h6','li','blockquote','dt','dd','pre','figcaption']);
+function concealed(node: Node) {
+  const a = attrs(node);
+  return noise.test(`${a.id??''} ${a.class??''}`) ||
+    'hidden' in a || 'inert' in a || a['aria-hidden']?.toLowerCase()==='true' ||
+    /^(?:navigation|banner|contentinfo|complementary|menu|dialog)$/i.test(a.role??'') ||
+    /display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)/i.test(a.style??'');
+}
+function hidden(node: Node) { return excluded.has(tags(node)) || concealed(node); }
+function content(node: Node): string {
+  if (hidden(node)) return '';
+  if ('value' in node && node.nodeName === '#text') return node.value.replace(/\s+/g, ' ');
+  if (tags(node)==='br') return '\n';
+  return children(node).map(content).join('');
+}
+function walk(node: Node, fn: (n: Node)=>void) {
+  fn(node); for (const child of children(node)) walk(child,fn);
+}
+function visible(node: Node): boolean {
+  return !hidden(node) && (!('parentNode' in node) || !node.parentNode || visible(node.parentNode));
+}
+// Article headers are body chrome, but can contain the actual article title.
+function visibleHeading(node: Node): boolean {
+  let current:Node|undefined=node;
+  let insideHeader=false, insideArticle=false;
+  while(current) {
+    const tag=tags(current);
+    if(concealed(current) || (excluded.has(tag) && tag!=='header')) return false;
+    if(tag==='header') insideHeader=true;
+    if(tag==='article'||tag==='main'||explicitRoot(current)) insideArticle=true;
+    current='parentNode' in current ? current.parentNode??undefined : undefined;
+  }
+  return !insideHeader||insideArticle;
+}
+function checkDeadline(deadline: number) {
+  if (Date.now() >= deadline) throw failure('URL 요청 시간이 초과됐습니다.');
+}
+function validateTree(root: Node, deadline: number) {
+  // Bound subsequent recursive scans and candidate evaluation, including
+  // malicious deep HTML. The HTTP byte limit applies independently.
+  const stack: Array<{node: Node; depth: number}> = [{node:root,depth:0}];
+  let count = 0;
+  while (stack.length) {
+    const {node,depth} = stack.pop()!;
+    if (++count>20_000 || depth>100) throw failure('페이지 구조가 너무 복잡합니다.');
+    if (count%256===0) checkDeadline(deadline);
+    for (const child of children(node)) stack.push({node:child,depth:depth+1});
+  }
+}
+function explicitRoot(n: Node) {
+  const a=attrs(n);
+  return a.itemprop==='articleBody' || bodyHint.test(`${a.id??''} ${a.class??''}`);
+}
+function collect(root: Node, trusted: boolean) {
+  const paragraphs: string[] = [];
+  let rootHeading = '';
+  let linkChars = 0, pCount=0;
+  function append(raw: string, allowShort: boolean) {
+    for (const piece of raw.split(/\n\s*\n/).map(normalize).filter(Boolean)) {
+      if (allowShort || piece.length>=30 || (trusted && /[.!?。！？…][”’"']?$/.test(piece))) paragraphs.push(piece);
     }
-    visit(root);
-    const bodyLength = paragraphs.reduce((sum, p)=>sum+p.length,0);
-    const a = attrs(root);
-    const explicit = a.itemprop==='articleBody' || bodyHint.test(`${a.id??''} ${a.class??''}`);
-    const score = bodyLength - linkChars*3;
-    // Prefer explicitly marked article bodies and real articles over generic main containers.
-    return { paragraphs, heading: rootHeading, bodyLength, linkChars, priority: explicit ? 2 : tags(root)==='article' ? 1 : 0, score };
   }
-  // Do not extract arbitrary body text: unmarked layouts, app shells and navigation
-  // are not reliably identifiable as a public article.
-  function visible(node: Node): boolean {
-    return !hidden(node) && (!('parentNode' in node) || !node.parentNode || visible(node.parentNode));
+  function visit(n: Node) {
+    if (hidden(n)) return;
+    const t=tags(n);
+    if(t==='p' && normalize(content(n))) pCount++;
+    if (t==='h1' && !rootHeading) { rootHeading=normalize(content(n)); return; }
+    if (t==='a') { linkChars+=normalize(content(n)).length; return; }
+    const nested=children(n).some(c=>blockTags.has(tags(c)) && !hidden(c));
+    if (!nested && (proseTags.has(t) || t==='h1' || t==='div')) {
+      append(content(n),proseTags.has(t) || t==='h1');
+      walk(n, child=>{if (tags(child)==='a' && visible(child)) linkChars+=normalize(content(child)).length;});
+      return;
+    }
+    // For nested blocks, emit visible inline runs and child block paragraphs
+    // in their original order (e.g. quotes and nested lists).
+    let inline='';
+    for(const c of children(n)) {
+      if (hidden(c)) continue;
+      if (blockTags.has(tags(c))) {append(inline,proseTags.has(t));inline='';visit(c);}
+      else {
+        inline+=content(c);
+        walk(c, child=>{if(tags(child)==='a' && visible(child)) linkChars+=normalize(content(child)).length;});
+      }
+    }
+    append(inline,proseTags.has(t));
   }
-  const candidates = roots.filter(visible).slice(0, 40).map(collect)
-    .filter(c=>c.bodyLength>0 && c.linkChars<=c.bodyLength*0.5);
-  const chosen = candidates.sort((a,b)=>b.priority-a.priority || b.score-a.score)[0];
-  if (!chosen) throw failure('정적 아티클의 본문을 찾을 수 없습니다. 동적 페이지 또는 지원하지 않는 본문 구조일 수 있습니다.');
-  const paragraphs = chosen.paragraphs;
-  heading = chosen.heading || heading;
-  if (paragraphs.some(p => /(?:subscribe|sign in|log in)\s+to\s+(?:continue|read|unlock)|구독.{0,20}(?:계속 읽|전체 기사)|로그인.{0,12}(?:계속 읽|전체 기사)/i.test(p))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  visit(root);
+  const bodyLength=paragraphs.reduce((sum,p)=>sum+p.length,0);
+  return {paragraphs,heading:rootHeading,bodyLength,linkChars,pCount,
+    priority:explicitRoot(root)?2:tags(root)==='article'?1:0,
+    score:bodyLength-linkChars*3};
+}
+function assertParagraphLimits(paragraphs: string[]) {
   const enc=new TextEncoder();
   if (!paragraphs.length || paragraphs.length>MAX_PARAGRAPHS || paragraphs.some(p=>enc.encode(p).length>MAX_PARAGRAPH_BYTES) || enc.encode(JSON.stringify(paragraphs)).length>MAX_TXT_BYTES) throw failure('본문이 없거나 글의 크기 제한을 초과했습니다.');
-  return {title:(heading||title||'공개 아티클').slice(0,150), paragraphs};
+}
+
+// Only a canonical, static subset of source markup goes into the upstream
+// XML-like DOM parser. Attributes, resource URLs, inline handlers, CSS and
+// script nodes are never carried over. Numeric ampersand escaping avoids
+// accidentally decoding literal character-reference text twice.
+const safeTags=new Set([...blockTags,'span','a','strong','em','b','i','u','s','small','sub','sup','code','br']);
+function escapeText(value: string) {
+  return value.replace(/&/g,'&#38;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function staticMarkup(node: Node): string {
+  if (hidden(node)) return '';
+  if ('value' in node && node.nodeName==='#text') return escapeText(node.value);
+  const t=tags(node);
+  if (t==='br') return '<br/>';
+  const contents=children(node).map(staticMarkup).join('');
+  return safeTags.has(t)?`<${t}>${contents}</${t}>`:contents;
+}
+function fallbackArticle(scopes: Node[], heading: string, title: string, deadline: number) {
+  // A conservative gate: an isolated, contiguous prose scope with a title,
+  // multiple substantial paragraphs and very little linked text. A list or
+  // navigation shell is not readable merely because it contains many words.
+  if (!heading && !title) return null;
+  const eligible: Array<{node:Node;source:ReturnType<typeof collect>}>=[];
+  for (const node of scopes.slice(0,40)) {
+    checkDeadline(deadline);
+    const direct=children(node).filter(c=>tags(c)==='p' && !hidden(c));
+    const prose=direct.map(p=>normalize(content(p))).filter(p=>p.length>=25 && /[.!?。！？…]/u.test(p));
+    const proseLength=prose.reduce((n,p)=>n+p.length,0);
+    if (!(prose.length>=3 && proseLength>=90) && !(prose.length>=2 && proseLength>=250)) continue;
+    const source=collect(node,true);
+    if (source.bodyLength===0 || source.linkChars>source.bodyLength*0.2) continue;
+    assertParagraphLimits(source.paragraphs);
+    eligible.push({node,source});
+  }
+  // No confident unique scope: do not combine fragments or silently select
+  // one of several equally plausible independent articles.
+  if (eligible.length!==1) return null;
+  const {node,source}=eligible[0];
+  const sourceTitle=source.heading||heading||title;
+  const markup=`<html><head><title>${escapeText(sourceTitle)}</title></head><body>${staticMarkup(node)}</body></html>`;
+  const result=readabilityContent(markup,deadline);
+  checkDeadline(deadline);
+  if (!result) return null;
+  const output=parse(result);
+  validateTree(output,deadline);
+  let body:Node|undefined;
+  walk(output,n=>{if(tags(n)==='body') body??=n;});
+  if(!body) return null;
+  const candidate=collect(body,true);
+  // Readability is a candidate selector, not a rewriting engine. Reject an
+  // output that omits, duplicates, reorders, or changes source text blocks.
+  if (candidate.paragraphs.length!==source.paragraphs.length ||
+      candidate.paragraphs.some((p,i)=>p!==source.paragraphs[i])) return null;
+  if (candidate.paragraphs.some(p=>accessText.test(p))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  assertParagraphLimits(candidate.paragraphs);
+  return {title:sourceTitle.slice(0,150),paragraphs:candidate.paragraphs};
+}
+export function extractArticle(html: string, deadline = Date.now()+12000) {
+  if (Buffer.byteLength(html,'utf8')>MAX_HTML) throw failure('페이지 크기가 제한을 초과했습니다.');
+  checkDeadline(deadline);
+  const doc=parse(html);
+  validateTree(doc,deadline);
+  let blocked=false,title='',heading='';
+  const roots:Node[]=[],scopes:Node[]=[];
+  walk(doc,n=>{
+    const t=tags(n),a=attrs(n);
+    if(t==='title') title||=normalize(content(n));
+    if(t==='h1' && visibleHeading(n)) heading||=normalize(content(n));
+    if(t==='article'||t==='main'||a.role==='main'||explicitRoot(n)) roots.push(n);
+    if((t==='div'||t==='section'||t==='article'||t==='main') && visible(n)) scopes.push(n);
+    // Evaluate access restrictions on original HTML before removing anything.
+    if ((t==='meta' && /isAccessibleForFree/i.test(a.itemprop??'') && a.content?.toLowerCase()==='false') ||
+        accessMarker.test(`${a.id??''} ${a.class??''}`) ||
+        (t==='script' && a.type==='application/ld+json' && /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(children(n).map(c=>'value' in c?c.value:'').join('')))) blocked=true;
+  });
+  if (blocked || accessText.test(normalize(content(doc)))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  const candidates=roots.filter(visible).slice(0,40).map(root=>{
+    checkDeadline(deadline);
+    return collect(root,explicitRoot(root)||tags(root)==='article');
+  }).filter(c=>c.bodyLength>0 && c.linkChars<=c.bodyLength*0.5);
+  const chosen=candidates.sort((a,b)=>b.priority-a.priority||b.score-a.score)[0];
+  // Retain a successful primary extraction. A generic main/app shell with
+  // only list labels is not enough; try the guarded prose fallback instead.
+  if(chosen && (chosen.priority>0 || chosen.pCount>0 || chosen.paragraphs.some(p=>p.length>=25 && /[.!?。！？…]/u.test(p)))) {
+    if (chosen.paragraphs.some(p=>accessText.test(p))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+    assertParagraphLimits(chosen.paragraphs);
+    checkDeadline(deadline);
+    return {title:(chosen.heading||heading||title||'공개 아티클').slice(0,150),paragraphs:chosen.paragraphs};
+  }
+  const fallback=fallbackArticle(scopes,heading,title,deadline);
+  if(fallback) return fallback;
+  throw failure('정적 아티클의 본문을 정확히 찾을 수 없습니다. 읽고 사용할 권한이 있는 본문을 직접 붙여넣어 주세요.');
 }
 export async function importUrl(value: string) {
   let url=validateUrl(value); const deadline=Date.now()+12000;
-  for(let i=0;i<4;i++) { const result=await getPage(url,deadline); if(result.redirect) { if(i===3) throw failure('리다이렉트 제한을 초과했습니다.'); const next=validateUrl(new URL(result.redirect,url).href); if(url.protocol==='https:'&&next.protocol==='http:') throw failure('안전하지 않은 리다이렉트입니다.'); url=next; continue; } return {...extractArticle(result.html??''),sourceUrl:url.href}; }
+  for(let i=0;i<4;i++) { const result=await getPage(url,deadline); if(result.redirect) { if(i===3) throw failure('리다이렉트 제한을 초과했습니다.'); const next=validateUrl(new URL(result.redirect,url).href); if(url.protocol==='https:'&&next.protocol==='http:') throw failure('안전하지 않은 리다이렉트입니다.'); url=next; continue; } return {...extractArticle(result.html??'',deadline),sourceUrl:url.href}; }
   throw failure('URL을 가져오지 못했습니다.');
 }
-

@@ -36,7 +36,7 @@ export default function PdfImportForm() {
     <label className="block">PDF 파일 (최대 4MB, 50페이지)
       <input name="file" type="file" accept=".pdf,application/pdf" required disabled={busy} className="block w-full" />
     </label>
-    <p className="text-sm">텍스트 기반 PDF만 지원합니다. 스캔본, 암호화된 파일은 사용할 수 없고 복잡한 레이아웃은 복원하지 않습니다.</p>
+    <p className="text-sm">단일 열의 텍스트 PDF를 지원합니다. 스캔본·암호화 파일·복잡한 레이아웃은 지원하지 않습니다. 원문에 문단 경계나 띄어쓰기 정보가 없는 경우 자동 복원이 정확하지 않을 수 있습니다.</p>
     <label className="block"><input type="checkbox" name="rights" value="yes" required disabled={busy} /> 읽고 사용할 권한이 있는 PDF입니다.</label>
     <p className="text-sm">파일은 텍스트 추출을 위해서만 임시 처리합니다. 비로그인 원문은 세션 종료 또는 만료 시 정리합니다.</p>
     <label className="block"><input type="checkbox" name="measure" value="yes" disabled={busy} /> 선택적 행동 측정에 동의합니다. 원문과 파일명은 분석 로그에 포함하지 않습니다.</label>
