@@ -11,14 +11,18 @@
 1. 기존 S2–S13 마이그레이션이 적용된 별도 Supabase 프로젝트 또는 격리된 테스트 DB를 준비한다.
 2. SQL Editor에서 `supabase/migrations/20261220001400_s14_ai_choice.sql` (S14) 전체를 실행한다. 성공 확인.
 3. 별도 쿼리에서 `supabase/migrations/20261220001500_s15_ai_recommend_disabled.sql` (S15) 전체를 실행한다. 성공 확인.
-4. `supabase/migrations/20261220001600_s16_s19_s21_account_reading.sql` 전체를 실행한다. 성공 확인. 세 파일 모두 트랜잭션이므로 실패하면 오류를 기록하고 수정 후 재실행한다. 운영 DB는 별도 테스트 검증을 우선하며, 변경 없이 DDL 확인만 하려면 각 파일의 마지막 commit;을 rollback;으로 바꿔 실행한다.
-5. RLS 정책, 함수 실행 권한, 계정 삭제 트리거가 생성되었는지 확인한다.
-6. Vercel 별도 테스트 환경에 해당 테스트 Supabase URL/공개 키와 다음 서버 전용 환경 변수를 설정한다.
+4. `supabase/migrations/20261220001600_s16_connect_reading.sql` 전체를 실행한다. 성공 확인.
+5. `supabase/migrations/20261220001700_s17_save_position.sql` 전체를 실행한다. 성공 확인.
+6. `supabase/migrations/20261220001800_s18_recent_readings.sql` 전체를 실행한다. 성공 확인.
+7. `supabase/migrations/20261220001900_s19_delete_reading.sql` 전체를 실행한다. 성공 확인.
+8. `supabase/migrations/20261220002100_s21_delete_account.sql` 전체를 실행한다. 성공 확인.
+9. RLS 정책, 함수 실행 권한, 계정 삭제 트리거 확인. S16~S19는 인증 사용자 RPC 권한도 유보하고, S21 트랜잭션에서 삭제 트리거 생성 후 한 번에 부여한다. 각 파일은 위 순서대로 실행한다. 운영 DB보다 별도 테스트 DB 검증 우선. 각 단계에서 DDL 실행만 확인하려면 마지막 commit;을 rollback;으로 바꾼다. 다음 단계 진행 전에 해당 파일의 실제 commit 적용을 확인한다. 기존 통합 SQL을 이미 적용한 DB에는 분리 SQL을 중복 실행하지 않는다.
+10. Vercel 별도 테스트 환경에 해당 테스트 Supabase URL/공개 키와 다음 서버 전용 환경 변수를 설정한다.
    - SUPABASE_SERVICE_ROLE_KEY: 테스트 Supabase의 서비스 역할 키. NEXT_PUBLIC 접두사 금지.
    - ACCOUNT_REAUTH_SECRET: 충분히 무작위인 32자 이상 비밀값. 브라우저·채팅·Git에 노출 금지.
    - READING_ACCOUNT_ENABLED=true: 테스트 환경에서만 활성화.
    - AUTH_APP_URL: 테스트 배포 주소. 기존 Supabase 이메일 인증 리디렉션 허용 목록에 /auth/callback을 등록.
-7. 재배포 후 아래 항목 확인.
+11. 재배포 후 아래 항목 확인.
 
 ## 2. 완료 조건 검증
 - S14: 계정/비로그인에서 AI 안내·거절·철회 후 직접 탐색 및 복귀 정상. AI 동의 시도도 실제 동의/외부 요청이 생기지 않음.
