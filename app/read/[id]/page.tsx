@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
 import AiChoice from "./ai-choice";
@@ -9,6 +10,15 @@ import "../../geulit-ui.css";
 import { ConnectReading, usePositionTracking } from "./account-reading";
 
 type Reading = ImportedReading;
+
+// The reading anchor is relative to the unobscured viewport, not the browser's top edge.
+function readingTop() {
+  const header = document.querySelector(".geulit-reader-header")?.getBoundingClientRect().bottom ?? 0;
+  const tabs = document.querySelector(".geulit-mobile-tabs");
+  const tabBottom = tabs instanceof HTMLElement && tabs.getClientRects().length ? tabs.getBoundingClientRect().bottom : 0;
+  return Math.max(0, header, tabBottom) + 12;
+}
+const compactPanels = () => window.matchMedia("(min-width: 768px) and (max-width: 1279px)").matches;
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Reading };
 
@@ -38,7 +48,7 @@ function Measurement({ data }: { data: Reading }) {
     }
   }
   const button = "rounded border px-3 py-2 disabled:opacity-50";
-  return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
+  return <section className="geulit-tool-group" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
     <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색, 복귀, 선택적 자기보고 및 세션 종료·만료 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
@@ -49,6 +59,7 @@ function Measurement({ data }: { data: Reading }) {
       </>}
       <button disabled={busy} className={button} onClick={() => choose("test")}>테스트 행동</button>
     </div>
+    {busy && <p role="status" className="text-sm">측정 설정을 처리하는 중…</p>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }
@@ -132,10 +143,11 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
   const layoutAnchor = useRef<{ id: string; fraction: number; top: number } | null>(null);
   function rememberLayout() {
     const nodes = Array.from(document.querySelectorAll<HTMLParagraphElement>("article p[data-ordinal]"));
-    const node = nodes.find(el => el.getBoundingClientRect().bottom > 80) ?? nodes.at(-1);
+    const line = readingTop();
+    const node = nodes.find(el => el.getBoundingClientRect().bottom > line) ?? nodes.at(-1);
     if (!node) return;
     const rect = node.getBoundingClientRect();
-    layoutAnchor.current = { id: node.id, fraction: Math.max(0, Math.min(1, (80 - rect.top) / Math.max(1, rect.height))), top: Math.max(80, rect.top) };
+    layoutAnchor.current = { id: node.id, fraction: Math.max(0, Math.min(1, (line - rect.top) / Math.max(1, rect.height))), top: Math.max(line, rect.top) };
   }
   useLayoutEffect(() => {
     const anchor = layoutAnchor.current;
@@ -149,9 +161,23 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
   }, [left, right]);
   function togglePanel(panel: "left" | "right") {
     rememberLayout();
-    if (panel === "left") setLeft(v => !v);
-    else setRight(v => !v);
+    if (panel === "left") {
+      if (!left && compactPanels()) setRight(false);
+      setLeft(v => !v);
+    } else {
+      if (!right && compactPanels()) setLeft(false);
+      setRight(v => !v);
+    }
   }
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px) and (max-width: 1279px)");
+    const collapse = (event: MediaQueryListEvent) => {
+      if (event.matches && left && right) setLeft(false);
+    };
+    query.addEventListener("change", collapse);
+    return () => query.removeEventListener("change", collapse);
+  }, [left, right]);
+
   async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
     if (blocked || pending.current || recovery?.kind === "previous") return;
     pending.current = true;
@@ -162,11 +188,11 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
     resultPending.current = null;
     setHasPendingResult(false);
     const bounds = element.getBoundingClientRect();
-    const offset = Math.max(0, Math.min(1, -bounds.top / Math.max(bounds.height, 1)));
+    const offset = Math.max(0, Math.min(1, (readingTop() - bounds.top) / Math.max(bounds.height, 1)));
     const origin = { paragraphId: paragraph.id, version: data.document.version, offset };
     setRecovery({ kind: "loading", origin });
     if (!right || left) rememberLayout();
-    if (window.matchMedia("(min-width: 768px) and (max-width: 1279px)").matches) setLeft(false);
+    if (compactPanels()) setLeft(false);
     setRight(true);
     setMobile("tools");
     try {
@@ -263,14 +289,15 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           const rect = element.getBoundingClientRect();
           const anchor = window.scrollY + rect.top + rect.height * offset;
           const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-          const target = Math.max(0, Math.min(maxScroll, anchor));
+          const top = readingTop();
+          const target = Math.max(0, Math.min(maxScroll, anchor - top));
           window.scrollTo({ top: target, behavior: "instant" });
           await nextFrame();
           await nextFrame();
           const after = element.getBoundingClientRect();
           const point = after.top + after.height * offset;
           // At the end of a document the target may be clamped to the page edge.
-          restored = Math.abs(window.scrollY - target) <= 3 && point >= -3 && point <= window.innerHeight + 3;
+          restored = Math.abs(window.scrollY - target) <= 3 && point >= top - 3 && point <= window.innerHeight + 3;
           if (restored) element.focus({ preventScroll: true });
         }
         outcome = restored ? "success" : "fail";
@@ -367,18 +394,18 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           {!data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal) && <p className="text-sm">첫 문단입니다.</p>}
           {!data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < originOrdinal) && <p className="text-sm">출발 직전 문단입니다.</p>}
           {navigating && <p role="status">문단을 불러오는 중…</p>}
-          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
-            attemptId={recovery.attemptId} proof={recovery.proof} />
           {navigationNotice && <p role="status">{navigationNotice}</p>}
           <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
           {returnError && <p role="alert">{returnError}</p>}
           {returning && <p role="status">복귀 처리 중…</p>}
-          <div className="flex flex-wrap gap-2">
+          <div className="geulit-return-actions">
             <button className="geulit-primary" disabled={navigating || returning}
               onClick={() => void finish("return")}>{returnError ? "복귀 다시 시도" : "읽던 곳으로 복귀"}</button>
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning || hasPendingResult}
               onClick={() => void finish("cancel")}>탐색 취소</button>
           </div>
+          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
+            attemptId={recovery.attemptId} proof={recovery.proof} />
         </>}
       </section>}
             {tools}
@@ -541,12 +568,17 @@ function Reader({ id }: { id: string }) {
   return (
     <main className="geulit-reader">
       {state.kind === "loading" && <div className="geulit-state"><h1>글잇</h1><p role="status">원문을 불러오는 중…</p></div>}
-      {state.kind === "error" && <div className="geulit-state" role="alert">
-        <p>{state.message}</p>
-        <button className="mt-4 rounded border px-4 py-2" onClick={() => {
-          setState({ kind: "loading" });
-          setAttempt(n => n + 1);
-        }}>다시 시도</button>
+      {state.kind === "error" && <div className="geulit-state">
+        <h1>글잇</h1>
+        <h2>글을 열 수 없어요</h2>
+        <p role="alert">{state.message}</p>
+        <div className="geulit-state-actions">
+          <Link className="geulit-action geulit-action-primary" href="/">홈으로 이동</Link>
+          <button onClick={() => {
+            setState({ kind: "loading" });
+            setAttempt(n => n + 1);
+          }}>다시 시도</button>
+        </div>
       </div>}
       {state.kind === "ready" && <ActiveReading key={state.data.sessionId} data={state.data} onConnected={() =>
         setState(previous => previous.kind === "ready" ? { kind:"ready", data:{...previous.data, tabToken:null,accountOwned:true,resumePosition:null} } : previous)} />}

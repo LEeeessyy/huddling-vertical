@@ -10,6 +10,7 @@ type Session = { kind: "loading" | "guest" | "error" } | { kind: "signed-in"; em
 export default function LoginForm() {
   const params = useSearchParams();
   const [feedback, formAction, pending] = useActionState(sendLoginLink, initial);
+  const [email, setEmail] = useState("");
   const [session, setSession] = useState<Session>({ kind: "loading" });
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState(false);
@@ -69,13 +70,13 @@ export default function LoginForm() {
       )}
       <label className="geulit-login-field">
         이메일
-        <input name="email" type="email" autoComplete="email" maxLength={254} required className="geulit-login-input" />
+        <input name="email" type="email" autoComplete="email" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} aria-describedby={feedback.kind === "error" ? "login-feedback" : undefined} className="geulit-login-input" />
       </label>
       <button type="submit" disabled={pending} className="geulit-login-primary">
         {pending ? "보내는 중…" : "로그인 링크 보내기"}
       </button>
       {feedback.kind === "sent" && <p className="geulit-login-notice" role="status">{feedback.message}</p>}
-      {feedback.kind === "error" && <p className="geulit-login-notice" role="alert">{feedback.message}</p>}
+      {feedback.kind === "error" && <p id="login-feedback" className="geulit-login-notice" role="alert">{feedback.message}</p>}
     </form>
   );
 }

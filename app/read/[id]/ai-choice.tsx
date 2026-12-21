@@ -20,15 +20,19 @@ export default function AiChoice({ data, originId, attemptId, proof }: {
     } catch (err) { setNotice(err instanceof Error ? err.message : "AI 설정을 확인하지 못했습니다."); }
     finally { setBusy(false); }
   }
-  return <section className="space-y-2 border-t pt-3 text-sm" aria-label="AI 관련 원문 추천">
+  return <section className="geulit-tool-group geulit-ai" aria-label="AI 관련 원문 추천">
     <h3 className="font-semibold">AI 관련 원문 추천</h3>
-    <p>추천에 필요한 현재 문단과 앞선 문단만 처리하는 기능입니다. 제공자 및 보관 정책 미확정으로 현재 외부 전송과 동의는 비활성 상태입니다.</p>
-    <div className="flex flex-wrap gap-2">
+    <p className="text-sm">준비 중 · 제공자와 보관 정책이 확정되기 전에는 추천 및 외부 전송을 사용할 수 없어요. 직접 탐색은 계속 이용할 수 있습니다.</p>
+    <details className="geulit-ai-settings">
+      <summary>AI 처리 설정</summary>
+      <div className="geulit-state-actions">
       <button className="rounded border px-3 py-2 opacity-50" disabled>AI 처리 동의 (준비 중)</button>
       <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void choose("decline")}>동의하지 않기</button>
       <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void choose("withdraw")}>동의 철회</button>
-      <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void choose("recommend")}>관련 원문 추천 확인</button>
-    </div>
-    {notice && <p role="status">{notice}</p>}
+      <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void choose("recommend")}>추천 상태 확인</button>
+      </div>
+      {busy && <p role="status" className="text-sm">AI 설정을 확인하는 중…</p>}
+      {notice && <p role="status">{notice}</p>}
+    </details>
   </section>;
 }

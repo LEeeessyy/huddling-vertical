@@ -8,7 +8,7 @@
 }
 
 /* Geulit design guide v1.3. Scoped to the import, reading and login journeys. */
-.geulit-home,.geulit-reader,.geulit-login {
+.geulit-home,.geulit-reader,.geulit-login,.geulit-management {
   --g-canvas:#F6F7F8; --g-surface:#FFFFFF; --g-text:#374151; --g-muted:#6B7280;
   --g-line:#E5E7EB; --g-secondary:#F0F1F2; --g-primary:#252830;
   --g-panel-shadow:0 7px 28px rgba(55,65,81,.07),0 1px 5px rgba(55,65,81,.045);
@@ -116,3 +116,39 @@
 .geulit-login-notice[role=alert] { font-weight:600; }
 .geulit-login-notice[role=status] { color:var(--g-muted); }
 .geulit-login-notice strong { color:var(--g-text); font-weight:600; }
+
+/* Reading QA: return controls outrank optional tools, and the return anchor stays visible. */
+.geulit-return-actions,.geulit-state-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.geulit-state-actions > * { flex:1 1 auto; }
+.geulit-return-actions { position:sticky; bottom:0; z-index:1; background:var(--g-surface); padding:8px 0; }
+.geulit-return-actions > button { flex:1 1 auto; }
+.geulit-tool-group { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.geulit-tool-group h2,.geulit-tool-group h3 { color:var(--g-text); }
+.geulit-ai { margin-top:12px; }
+.geulit-ai-settings summary { cursor:pointer; color:var(--g-text); font-weight:600; min-height:44px; padding:12px 0; }
+.geulit-ai-settings > .geulit-state-actions { margin:12px 0; }
+.geulit-ai-settings p { margin:12px 0; }
+.geulit-state-actions { margin-top:12px; }
+.geulit-reader .geulit-action { display:flex; min-height:44px; padding:4px 12px; border-radius:8px; align-items:center; justify-content:center; background:var(--g-secondary); font-size:16px; font-weight:600; text-align:center; }
+.geulit-reader .geulit-action-primary { background:var(--g-primary); color:var(--g-surface); }
+@media(max-width:767px) { .geulit-return-actions { background:var(--g-canvas); } }
+
+/* Account and recent screens share the same open canvas and buttons. */
+.geulit-management { display:flex; flex-direction:column; gap:32px; padding:24px; }
+.geulit-management-header { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; max-width:920px; margin-inline:auto; }
+.geulit-management-header strong { font-size:28px; font-weight:700; }
+.geulit-management-content { width:100%; margin-inline:auto; display:flex; flex-direction:column; gap:32px; min-width:0; }
+.geulit-management-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.geulit-management h1 { font-size:28px; font-weight:700; line-height:1.3; margin:0; }
+.geulit-management h2 { font-size:20px; font-weight:700; line-height:1.4; overflow-wrap:anywhere; }
+.geulit-management-state,.geulit-management-row { display:flex; flex-direction:column; gap:12px; min-width:0; overflow-wrap:anywhere; }
+.geulit-management-status { color:var(--g-muted); font-size:14px; }
+.geulit-management .geulit-action { display:inline-flex; align-items:center; justify-content:center; min-height:44px; border:0; border-radius:8px; background:var(--g-secondary); color:var(--g-text); padding:4px 12px; font-size:16px; font-weight:600; line-height:1.4; text-align:center; text-decoration:none; }
+.geulit-management .geulit-action-primary { background:var(--g-primary); color:var(--g-surface); }
+.geulit-management button:disabled { opacity:.55; cursor:not-allowed; }
+.geulit-management :focus-visible { outline:1px solid var(--g-muted); outline-offset:4px; }
+.geulit-management [role=alert] { font-weight:600; }
+.geulit-management-field { display:flex; flex-direction:column; gap:12px; }
+.geulit-management-field input { width:100%; min-height:44px; padding:12px; border:1px solid var(--g-line); border-radius:8px; background:var(--g-surface); color:var(--g-text); font:inherit; }
+
+.geulit-fallback-content { margin-block:auto; }
