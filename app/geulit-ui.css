@@ -1,3 +1,12 @@
+/* Self-hosted Pretendard Variable (SIL OFL 1.1; see /fonts/LICENSE.txt). */
+@font-face {
+  font-family:"Pretendard Variable";
+  font-style:normal;
+  font-weight:100 900;
+  font-display:swap;
+  src:url("/fonts/PretendardVariable.woff2") format("woff2");
+}
+
 /* Geulit design guide v1.3. Scoped to the import and reading journeys. */
 .geulit-home,.geulit-reader {
   --g-canvas:#F6F7F8; --g-surface:#FFFFFF; --g-text:#374151; --g-muted:#6B7280;
