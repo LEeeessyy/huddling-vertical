@@ -7,8 +7,8 @@
   src:url("/fonts/PretendardVariable.woff2") format("woff2");
 }
 
-/* Geulit design guide v1.3. Scoped to the import and reading journeys. */
-.geulit-home,.geulit-reader {
+/* Geulit design guide v1.3. Scoped to the import, reading and login journeys. */
+.geulit-home,.geulit-reader,.geulit-login {
   --g-canvas:#F6F7F8; --g-surface:#FFFFFF; --g-text:#374151; --g-muted:#6B7280;
   --g-line:#E5E7EB; --g-secondary:#F0F1F2; --g-primary:#252830;
   --g-panel-shadow:0 7px 28px rgba(55,65,81,.07),0 1px 5px rgba(55,65,81,.045);
@@ -95,3 +95,24 @@
  .geulit-reader .geulit-rail-action { display:none; }
  .geulit-reader-grid .geulit-rail { align-items:stretch; }
 }
+
+/* Login: open, centered form; shared design tokens and existing authentication states. */
+.geulit-login { display:flex; flex-direction:column; gap:32px; padding:24px; }
+.geulit-login-header { width:100%; max-width:920px; margin-inline:auto; }
+.geulit-login-header strong { font-size:28px; font-weight:700; }
+.geulit-login-content { width:100%; margin:auto; display:flex; flex-direction:column; gap:24px; min-width:0; }
+.geulit-login-content h1 { margin:0; font-size:28px; font-weight:700; line-height:1.3; }
+.geulit-login-stack,.geulit-login-guest { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.geulit-login-description { color:var(--g-text); font-size:16px; }
+.geulit-login-field { display:flex; flex-direction:column; gap:12px; font-weight:600; }
+.geulit-login-input { width:100%; min-height:44px; padding:12px; border:1px solid var(--g-line); border-radius:8px; background:var(--g-surface); color:var(--g-text); font:inherit; font-weight:400; }
+.geulit-login-primary,.geulit-login-secondary { display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; padding:4px 12px; border:0; border-radius:8px; font-size:16px; line-height:1.4; font-weight:600; text-align:center; text-decoration:none; }
+.geulit-login-primary { background:var(--g-primary); color:var(--g-surface); }
+.geulit-login-secondary { background:var(--g-secondary); color:var(--g-text); }
+.geulit-login-primary:disabled { opacity:.55; cursor:not-allowed; }
+.geulit-login :focus-visible { outline:1px solid var(--g-muted); outline-offset:4px; }
+.geulit-login-guest p { color:var(--g-muted); text-align:center; font-size:14px; }
+.geulit-login-notice { font-size:14px; overflow-wrap:anywhere; color:var(--g-text); }
+.geulit-login-notice[role=alert] { font-weight:600; }
+.geulit-login-notice[role=status] { color:var(--g-muted); }
+.geulit-login-notice strong { color:var(--g-text); font-weight:600; }
