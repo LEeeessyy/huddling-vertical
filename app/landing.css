@@ -37,61 +37,96 @@
 .gl footer{text-align:center;padding:128px 24px}
 .gl-crop{width:300px;max-width:100%;aspect-ratio:3/4;overflow:hidden;container-type:inline-size}
 .gl-phone{width:100%;aspect-ratio:1/2;background:#374151;border:1cqw solid #6b7280;border-radius:15cqw;padding:2cqw;overflow:hidden}
-.gl-screen{width:125%;height:125%;transform:scale(.8);transform-origin:top left;background:#f6f7f8;padding:12px 24px;border-radius:15cqw;position:relative;font-size:16px}
-.gl-status{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:700;margin:0 8px 12px}
-.gl-status i{width:104px;height:28px;background:#374151;border-radius:20px}
-.gl-screen strong{font-size:28px;display:block;line-height:1.3;margin-bottom:20px}
-.gl-import,.gl-read{position:absolute;inset:108px 24px auto}
-.gl-tabs{display:flex;padding:4px;border-radius:12px;background:#f0f1f2;margin-bottom:24px}
-.gl-tabs>*{flex:1;text-align:center;line-height:44px}
-.gl-tabs b,.gl-input{border:1px solid #e5e7eb;background:white;border-radius:8px}
-.gl-input,.gl-submit,.gl-par small{margin-top:16px;padding:12px}
-.gl-submit,.gl-par small{display:block;text-align:center;background:#252830;color:white;border-radius:8px;font-size:16px;font-weight:600}
-.gl-input{font-size:14px;min-height:48px;overflow-wrap:anywhere}
-.gl-read .gl-tabs{margin-bottom:12px}
-.gl-source{font-size:14px;color:#6b7280;margin-bottom:4px}
-.gl-read strong{font-size:20px;margin-bottom:12px}
-.gl-window{height:224px;overflow:hidden;text-align:left}
-.gl-par{height:224px;font-size:19px;line-height:1.8}
-.gl-par small{background:#f0f1f2;color:#374151;line-height:1.4}
-.gl-tap{position:relative}
-.gl-tap:after{content:"";position:absolute;inset:50% auto auto 68%;width:36px;height:36px;border-radius:50%;background:#6b7280;opacity:0;translate:-50% -50%}
-.gl-par span{background:linear-gradient(#e5e7eb,#e5e7eb) left bottom / 0% 45% no-repeat;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.demo0 .gl-read,.gl-input span{opacity:0}
-.demo1 .gl-scroll{transform:translateY(-448px)}
-.demo2 .gl-scroll{transform:translateY(-224px)}
-
-/* Removing playing also resets each loop to its first frame. */
-.gl-crop.playing :is(.gl-read,.gl-import,.gl-input span,.gl-scroll,.gl-tap,.gl-par span),
-.gl-crop.playing .gl-tap:after{
-  animation-duration:5.6s;animation-iteration-count:infinite;animation-fill-mode:both
+.gl-screen{position:relative;background:#f6f7f8;height:100%;border-radius:12cqw;text-align:left;padding:3cqw 5cqw;font-size:4.25cqw;line-height:1.45;overflow:hidden}
+.gl-status,.gl-brand,.gl-tabs,.gl-controls,.gl-palette,.gl-popover,.gl-rights{display:flex;align-items:center}
+.gl-status,.gl-brand{justify-content:space-between}
+.gl-status{font-size:3.6cqw;font-weight:700;padding:0 3cqw}
+.gl-status i{width:26cqw;height:7cqw;background:#374151;border-radius:6cqw}
+.gl-brand,.gl-import strong{font-size:7cqw;font-weight:700;display:flex;margin:2cqw 0 3cqw}
+.gl-brand span{font-size:4cqw;font-weight:500;background:#f0f1f2;padding:2cqw 3cqw;border-radius:2cqw}
+.gl-import,.gl-read{position:absolute;inset:26cqw 5cqw auto}
+.gl-tabs{background:#f0f1f2;padding:1cqw;border-radius:3cqw;margin-bottom:4cqw}
+.gl-tabs>*{flex:1;line-height:10cqw;text-align:center;border-radius:2cqw;position:relative}
+.gl-tabs b,.gl-input,.gl-note{background:white;box-shadow:inset 0 0 0 1px #e5e7eb}
+.gl-import>b,.gl-notes>b{font-size:4.8cqw}
+.gl-label,.gl-source,.gl-hint,.gl-saved,.gl-rights{font-size:3.8cqw;color:#6b7280}
+.gl-label,.gl-rights{margin:3cqw 0 1cqw}
+.gl-input,.gl-note{font-size:3.9cqw;overflow-wrap:anywhere;padding:3cqw;border-radius:2cqw}
+.gl-input span,.gl-note span{display:block}
+.gl-rights i{background:#374151;color:white;font-style:normal;padding:0 1cqw;border-radius:1cqw;margin-right:1.5cqw}
+.gl-submit,.gl-controls b{position:relative;background:#252830;color:white;font-weight:600;text-align:center;border-radius:2cqw;padding:3cqw}
+.gl-submit{margin-top:4cqw}
+.gl-read strong{display:block;font-size:5.4cqw;margin:1cqw 0 3cqw}
+.gl-read p{font-size:5cqw;line-height:1.8}
+.gl-context-demo{overflow:hidden;height:65cqw}
+.gl-before{height:43cqw;padding-top:1cqw}
+.gl-controls,.gl-popover,.gl-history,.gl-notes,.gl-returned{background:white;border-radius:3cqw;box-shadow:0 1cqw 4cqw #37415112}
+.gl-controls{justify-content:space-between;padding:1.5cqw;margin-bottom:3cqw;font-size:3.65cqw}
+.gl-controls span+span{opacity:.45}
+.gl-controls b{padding:2.5cqw 2cqw}
+.gl-origin{position:relative;padding-right:12cqw}
+.gl-address{font-size:3.5cqw;color:#476486}
+.gl-history{display:grid;place-items:center;position:absolute;right:0;top:6cqw;border-radius:50%;width:11cqw;height:11cqw}
+.gl-returned{width:fit-content;padding:2cqw 4cqw;margin:4cqw auto}
+.gl-popover,.gl-palette{gap:2cqw}
+.gl-popover{margin:4cqw auto;width:fit-content;padding:2cqw 3cqw;font-size:3.8cqw}
+.gl-palette i{width:8cqw;height:8cqw;border-radius:50%;display:grid;place-items:center;font-style:normal;position:relative}
+.gl-palette i:first-child{background:#ffe893;outline:1px solid #6b7280;outline-offset:1px}
+.gl-palette i:nth-child(2){background:#abebcd}
+.gl-palette i:nth-child(3){background:#b8dfff}
+.gl-palette i:nth-child(4){background:#dfc9ff}
+.gl-selection mark{color:inherit;background:#ffe893}
+.gl-notes{position:absolute;top:16cqw;width:100%;padding:4cqw}
+.gl-notes .gl-palette,.gl-hint,.gl-note{margin:2cqw 0}
+.gl-note{min-height:20cqw}
+.gl-saved{text-align:right}
+.gl-submit:after,.gl-controls b:after,.gl-history:after,.gl-popover i:first-child:after,.demo2 .gl-tabs span:last-child:after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;width:10cqw;height:10cqw;border-radius:50%;background:#6b7280;opacity:0}
+.gl-import,.gl-returned,.gl-history,.gl-selection,.demo2 .gl-source,.demo2 .gl-read strong{opacity:0}
+.demo2 .gl-tabs b{background:none;box-shadow:none;font-weight:400}
+.demo2 .gl-tabs span:last-child{background:white;font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  .gl-crop.playing *,.gl-crop.playing :after{animation-duration:6s;animation-delay:.35s;animation-iteration-count:infinite;animation-fill-mode:both}
+  .demo0.playing .gl-import{animation-name:glForm}
+  .demo0.playing .gl-brand span,.demo0.playing .gl-read{animation-name:glReader}
+  .playing .gl-input span{animation-name:glPaste}
+  .playing .gl-rights i{animation-name:glCheck}
+  .playing .gl-submit:after{animation-name:glSend}
+  .playing .gl-track{animation-name:glRoundTrip}
+  .playing .gl-history{animation-name:glHistory}
+  .playing .gl-history:after,.playing .gl-popover i:first-child:after{animation-name:glChoose}
+  .playing .gl-controls b:after{animation-name:glGoBack}
+  .playing .gl-address{animation-name:glOrigin}
+  .playing .gl-returned{animation-name:glDone}
+  .demo2.playing .gl-source,.demo2.playing .gl-read strong,.playing .gl-selection{animation-name:glText}
+  .playing .gl-selection mark{animation-name:glHighlight}
+  .playing .gl-popover{animation-name:glPalette}
+  .demo2.playing .gl-tabs span:last-child:after{animation-name:glTapTools}
+  .demo2.playing .gl-tabs span:last-child{animation-name:glTab}
+  .demo2.playing .gl-tabs b{animation-name:glReadingTab}
+  .playing .gl-notes{animation-name:glPanel}
+  .playing .gl-note span{animation-name:glType;animation-timing-function:steps(17)}
+  .playing .gl-saved{animation-name:glSaved}
 }
-.demo0.playing .gl-input span{animation-name:glPaste}
-.demo0.playing .gl-read{animation-name:glRead}
-.demo0.playing .gl-import{animation-name:glForm}
-.playing .gl-tap{animation-name:glPress}
-.playing .gl-tap:after{animation-name:glTouch}
-.demo1.playing .gl-scroll{animation-name:glContext}
-.demo2.playing .gl-scroll{animation-name:glResume}
-.demo1.playing .gl-par:nth-child(2) span,.demo2.playing .gl-par:last-child span{animation-name:glMark}
-.demo2.playing .gl-par:nth-child(2) span{animation-name:glPrevious}
-@keyframes glPaste{0%,12%,100%{opacity:0}18%,94%{opacity:1}}
-@keyframes glPress{0%,27%,33%,100%{transform:none}30%{transform:scale(.96)}}
-@keyframes glTouch{0%,25%,100%{opacity:0;scale:.5}29%{opacity:.38;scale:1}35%{opacity:0;scale:1.5}}
-@keyframes glRead{0%,37%,97%,100%{opacity:0;translate:0 12px}43%,94%{opacity:1;translate:none}}
-@keyframes glForm{0%,34%,100%{opacity:1}37%,97%{opacity:0}}
-@keyframes glContext{0%,35%,100%{transform:translateY(-448px)}41%,94%{transform:translateY(-224px)}}
-@keyframes glResume{0%,35%,100%{transform:translateY(-224px)}41%,94%{transform:translateY(-448px)}}
-@keyframes glMark{0%,43%,100%{background-size:0% 45%}49%,94%{background-size:100% 45%}}
-@keyframes glPrevious{0%,32%,100%{background-size:100% 45%}38%,94%{background-size:0% 45%}}
-@container(max-width:285px){
-  .gl-screen{padding-inline:16px}
-  .gl-read,.gl-import{inset:96px 16px auto}
-  .gl-par{font-size:16px;line-height:1.5}
-  .gl-read strong{font-size:18px}
-  .gl-tabs{font-size:14px;margin-bottom:8px}
-  .gl-par small,.gl-submit,.gl-input{margin-top:8px;padding:8px}
-}
+@keyframes glForm{0%,39%,100%{opacity:1}42%,97%{opacity:0}}
+@keyframes glReader{0%,42%,97%,100%{opacity:0;translate:0 3cqw}47%,94%{opacity:1;translate:none}}
+@keyframes glPaste{0%,10%,100%{opacity:0}15%,95%{opacity:1}}
+@keyframes glCheck{0%,21%,100%{opacity:0}26%,95%{opacity:1}}
+@keyframes glSend{0%,31%,39%,100%{opacity:0}35%{opacity:.55}}
+@keyframes glRoundTrip{0%,24%,73%,100%{transform:translateY(-43cqw)}30%,67%{transform:none}}
+@keyframes glHistory{0%,24%,76%,100%{opacity:1}28%,72%{opacity:0}}
+@keyframes glChoose{0%,15%,23%,100%{opacity:0}19%{opacity:.55}}
+@keyframes glGoBack{0%,58%,66%,100%{opacity:0}62%{opacity:.55}}
+@keyframes glOrigin{0%,23%,97%,100%{opacity:0}30%,92%{opacity:1}}
+@keyframes glDone{0%,73%,98%,100%{opacity:0}78%,93%{opacity:1}}
+@keyframes glText{0%,46%,100%{opacity:1}50%,96%{opacity:0}}
+@keyframes glHighlight{0%,5%,100%{background:transparent}12%,19%{background:#b8dfff}23%,95%{background:#ffe893}}
+@keyframes glPalette{0%,9%,29%,100%{opacity:0}13%,24%{opacity:1}}
+@keyframes glTapTools{0%,38%,46%,100%{opacity:0}42%{opacity:.55}}
+@keyframes glTab{0%,47%,100%{background:transparent;font-weight:400}50%,96%{background:white;font-weight:700}}
+@keyframes glReadingTab{0%,47%,100%{background:white;font-weight:700}50%,96%{background:transparent;font-weight:400}}
+@keyframes glPanel{0%,50%,100%{opacity:0;translate:0 4cqw}55%,95%{opacity:1;translate:none}}
+@keyframes glType{0%,58%,100%{clip-path:inset(0 100% 0 0)}78%,96%{clip-path:inset(0)}}
+@keyframes glSaved{0%,78%,100%{opacity:0}82%,95%{opacity:1}}
 @media(max-width:720px){
 .gl-hero,.gl-row{flex-direction:column;text-align:center;justify-content:center}
 .gl-hero svg{width:min(72%,280px)}
@@ -111,10 +146,7 @@
 .gl-stick{position:static;height:auto;gap:32px}
 .gl article,.gl article span,.gl-stick h2{position:static;opacity:1!important;filter:none!important;transform:none!important;background:none}
 .gl-stick:before,.gl-import{display:none}
-.demo0 .gl-read{opacity:1}
-.demo1 .gl-scroll{transform:translateY(-224px)}
-.demo2 .gl-scroll{transform:translateY(-448px)}
-.demo1 .gl-par:nth-child(2) span,.demo2 .gl-par:last-child span{background-size:100% 45%}
+
 }
 
 @keyframes gl-enter{

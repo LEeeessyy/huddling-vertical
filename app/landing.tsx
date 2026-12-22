@@ -19,8 +19,8 @@ const previewParagraphs = [
 
 const steps = [
   ["새로운 주제를 공부하는 분께", "읽고 싶은 글을 가져오세요.", "파일을 고르거나 링크를 붙여 넣으세요.", "글잇에서 원문을 문단별로 읽을 수 있어요."],
-  ["앞 내용이 가물가물한 분께", "놓친 맥락을 다시 확인하세요.", "‘앞선 맥락 확인’을 눌러 보세요.", "읽던 곳을 잃지 않고 앞 문단을 살펴보세요."],
-  ["읽던 자리를 자주 잃는 분께", "이해한 곳에서 읽기를 이어가세요.", "‘읽던 곳으로 복귀’를 누르면", "멈췄던 문단으로 바로 돌아와요."]
+  ["앞 내용이 가물가물한 분께", "앞 문단을 확인하고 돌아오세요.", "시계 아이콘을 눌러 앞 문단을 확인하고,", "‘읽던 곳으로 복귀’를 눌러 이어 읽으세요."],
+  ["읽은 내용을 내 것으로 만들고 싶은 분께", "중요한 문장에 내 생각을 더하세요.", "기억할 문장에 형광펜을 긋고,", "‘도구’ 탭의 자유 메모에 내 생각을 남기세요."]
 ];
 
 function Story() {
@@ -68,6 +68,47 @@ function Story() {
   </section>;
 }
 
+function Palette(){
+  return <div className="gl-palette"><i>✓</i><i/><i/><i/></div>;
+}
+
+function ContextDemo(){
+  return <div className="gl-context-demo">
+    <div className="gl-track">
+      <div className="gl-before">
+        <div className="gl-controls"><span>이전 문단</span><span>다음 문단</span><b>읽던 곳으로 복귀</b> ···</div>
+        <p>{previewParagraphs[1].join("")}</p>
+      </div>
+      <div className="gl-origin">
+        <div className="gl-address">읽던 위치 ▾</div>
+        <p>{previewParagraphs[2].join("")}</p>
+        <div className="gl-history">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/>
+          </svg>
+        </div>
+      </div>
+      <div className="gl-returned">복귀 완료</div>
+    </div>
+  </div>;
+}
+
+function ToolsDemo(){
+  return <>
+    <div className="gl-selection">
+      <p>{previewParagraphs[2][0]}<mark>{previewParagraphs[2][1]}</mark></p>
+      <div className="gl-popover"><Palette/>지우기</div>
+    </div>
+    <div className="gl-notes">
+      <b>형광펜</b><Palette/>
+      <div className="gl-hint">본문에서 문장을 선택해 색을 입히세요.</div>
+      <b>자유 메모</b>
+      <div className="gl-note"><span>답을 내리기 전에 맥락부터 묻자.</span></div>
+      <div className="gl-saved">저장됨</div>
+    </div>
+  </>;
+}
+
 function Phone({step}:{step:number}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -80,28 +121,21 @@ function Phone({step}:{step:number}) {
     <div className="gl-phone">
       <div className="gl-screen">
         <div className="gl-status">9:41 <i/> ▴ ▰</div>
-        <strong>글잇</strong>
+        <div className="gl-brand">글잇 <span>읽기 종료</span></div>
         {step === 0 && <div className="gl-import">
           <strong>읽을 글 가져오기</strong>
           <div className="gl-tabs"><b>URL로 가져오기</b><span>파일 가져오기</span></div>
-          <p>글 주소</p>
+          <b>URL 원문 가져오기</b><div className="gl-label">공개 아티클 URL</div>
           <div className="gl-input"><span>{articleUrl}</span></div>
-          <div className="gl-submit gl-tap">가져오기</div>
+          <div className="gl-rights"><i>✓</i> 읽고 사용할 권한이 있는 공개 글입니다.</div>
+          <div className="gl-submit">URL 가져오기</div>
         </div>}
         <div className="gl-read">
           <div className="gl-tabs"><span>문서</span><b>읽기</b><span>도구</span></div>
           <div className="gl-source">중앙일보 · 이향은 · 요약 예시</div>
           <strong>{articleTitle}</strong>
-          <div className="gl-window"><div className="gl-scroll">
-            {previewParagraphs.map(([lead, focus], i) => (
-              <div className="gl-par" key={i}>
-                <p>{lead}<span>{focus}</span></p>
-                {i > 0 && <small className={step > 0 && i === 3-step ? "gl-tap" : undefined}>
-                  {i===1 ? "읽던 곳으로 복귀" : "앞선 맥락 확인"}
-                </small>}
-              </div>
-            ))}
-          </div></div>
+          {step===0 ? <p>{previewParagraphs[0].join("")}</p> :
+            step===1 ? <ContextDemo/> : <ToolsDemo/>}
         </div>
       </div>
     </div>
