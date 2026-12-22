@@ -111,3 +111,5 @@
   }
   .gl .gl-start:focus-visible{animation:none}
 }
+
+@media(max-width:720px){.gl-row h2{font-size:20px}}

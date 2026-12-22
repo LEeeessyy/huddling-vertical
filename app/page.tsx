@@ -5,8 +5,8 @@ import HomeAccountLinks from "./home-account-links";
 import ImportSwitcher from "./import-switcher";
 import "./geulit-ui.css";
 
-const title = "글잇 | 놓친 문단을 찾고 읽던 곳으로";
-const description = "긴 글을 읽다 흐름을 놓쳤을 때, 필요한 앞 문단을 확인하고 읽던 자리로 돌아오세요.";
+const title = "글잇 | 읽은 만큼, 내 것이 될 수 있도록.";
+const description = "놓친 맥락을 되찾고, 이해의 흐름을 이어가는 읽기 도구, 글잇.";
 const host = process.env.VERCEL_URL;
 const images = [host ? `https://${host}/geulit.png` : "https://huddling-vertical.vercel.app/geulit.png"];
 export const metadata = {

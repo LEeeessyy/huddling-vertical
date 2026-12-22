@@ -4,14 +4,21 @@ import { useEffect, useRef } from "react";
 import "./landing.css";
 
 const story = [
-  ["도서관은 반납된 책을 48시간 동안 별도 서가에 둔다.", "다음 독자가 예약한 책을 찾으러 올 때까지 기다리는 시간이다."],
-  ["예전에는 반납된 책이 곧장 원래 자리로 돌아갔다.", "예약한 사람보다 먼저 온 방문객이 그 책을 빌려 가기도 했다."],
-  ["이제는 정해진 시간이 지나야 누구나 책을 빌릴 수 있다.", "그런데 몇 시간 뒤부터 빌릴 수 있다고 했더라?"]
+  ["우리는 더 많은 것을 알고 싶어서 글을 읽습니다.", "새로운 관점을 얻고, 몰랐던 것을 배우고, 어제보다 조금 더 성장하기 위해서요."],
+  ["그런데 어느 순간, 눈은 글자를 따라가고 있지만 생각은 다른 곳에 머물러 있습니다.", "분명 읽고 있었는데, 무엇을 읽고 있었는지 기억나지 않습니다."],
+  ["처음에는, 무엇을 알고 싶어서 이 글을 읽기 시작했더라?"]
 ];
+
+const previewParagraphs = [
+  "우리는 더 많은 것을 알고 싶어서 글을 읽습니다. 새로운 관점을 얻고, 몰랐던 것을 배우기 위해서요.",
+  "그런데 어느 순간, 눈은 글자를 따라가고 있지만 생각은 다른 곳에 머물러 있습니다.",
+  "분명 읽고 있었는데 내용이 떠오르지 않습니다. 처음에는 무엇을 알고 싶어서 이 글을 읽기 시작했더라?"
+];
+
 const steps = [
-  ["긴 자료를 읽는 분께", "읽을 글 가져오기", "파일을 고르거나 링크를 붙여 넣으세요.", "글잇에서 원문을 문단별로 읽을 수 있어요."],
-  ["앞 내용이 가물가물한 분께", "필요한 앞 문단 찾기", "‘앞선 맥락 확인’을 누르면 읽던 곳이 표시돼요.", "앞 문단을 넘겨 보며 놓친 내용을 찾아보세요."],
-  ["다시 읽을 곳을 잃어버리는 분께", "읽던 자리로 돌아오기", "확인이 끝나면 ‘읽던 곳으로 복귀’를 누르세요.", "멈췄던 문단에서 바로 이어 읽을 수 있어요."]
+  ["새로운 주제를 공부하는 분께", "읽고 싶은 글을 가져오세요.", "파일을 고르거나 링크를 붙여 넣으세요.", "글잇에서 원문을 문단별로 읽을 수 있어요."],
+  ["앞 내용이 가물가물한 분께", "놓친 맥락을 다시 확인하세요.", "‘앞선 맥락 확인’을 눌러 보세요.", "읽던 곳을 잃지 않고 앞 문단을 살펴보세요."],
+  ["읽던 자리를 자주 잃는 분께", "이해한 곳에서 읽기를 이어가세요.", "‘읽던 곳으로 복귀’를 누르면", "멈췄던 문단으로 바로 돌아와요."]
 ];
 
 function Story() {
@@ -76,15 +83,15 @@ function Phone({step}:{step:number}) {
           <strong>읽을 글 가져오기</strong>
           <div className="gl-tabs"><span>URL로 가져오기</span><b>파일 가져오기</b></div>
           <p>PDF　　DOCX　　TXT</p>
-          <div className="gl-input">도서관의 시간.pdf</div>
+          <div className="gl-input">읽는 이유.pdf</div>
           <div className="gl-submit">읽기 시작하기</div>
         </div>
         <div className="gl-read">
           <div className="gl-tabs"><span>문서</span><b>읽기</b><span>도구</span></div>
           <div className="gl-window"><div className="gl-scroll">
-            <strong>도서관의 시간</strong>
-            {story.map((group,i)=><div className="gl-par" key={i}>
-              <p>{group.join(" ")}</p>
+            <strong>읽는 이유</strong>
+            {previewParagraphs.map((paragraph,i)=><div className="gl-par" key={i}>
+              <p>{paragraph}</p>
               <small>{i===0 && step>0 ? "읽던 곳으로 복귀" : "앞선 맥락 확인"}</small>
             </div>)}
           </div></div>
@@ -98,9 +105,9 @@ function Hero(){
   return (
     <section className="gl-hero">
       <div>
-        <p>긴 글을 읽다 자꾸 앞쪽으로 돌아가는 분께</p>
-        <h2>놓친 문단을 찾고,<br/>읽던 곳으로 돌아오세요.</h2>
-        <p>글잇은 읽던 자리를 기억해 주는<br/>긴 글 읽기 도구예요.</p>
+        <p>읽은 내용을 내 지식으로 만들고 싶은 분께</p>
+        <h2>읽은 만큼,<br/>내 것이 될 수 있도록.</h2>
+        <p>놓친 맥락을 되찾고, 이해의 흐름을 이어가는<br/>읽기 도구, 글잇.</p>
         <Start/>
       </div>
       <svg viewBox="0 0 420 320" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
