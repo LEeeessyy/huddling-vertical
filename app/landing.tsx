@@ -131,7 +131,7 @@ function Hero(){
   );
 }
 
-function Start(){return <a className="gl-start" href="/?start=1">시작하기 <span aria-hidden="true">→</span></a>}
+function Start(){return <a className="gl-start" href="https://huddling-vertical.vercel.app/">시작하기 <span aria-hidden="true">→</span></a>}
 
 export default function Landing(){
   const landing = useRef<HTMLElement>(null);
