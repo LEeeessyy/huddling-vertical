@@ -109,6 +109,81 @@ function mockNetwork(t,responses,addresses=[{address:"8.8.8.8",family:4}]){
   const external=t.mock.method(globalThis,"fetch",()=>{throw new Error("unexpected fetch");});
   return {calls,external};
 }
+
+const naverDesktop = "https://blog.naver.com/test-blog/123456789012";
+const naverMobile = "https://m.blog.naver.com/test-blog/123456789012";
+const naverPostView = "https://blog.naver.com/PostView.naver?blogId=test-blog&logNo=123456789012";
+const naverFrame = '<iframe id="mainFrame" src="/PostView.naver?blogId=test-blog&amp;logNo=123456789012&amp;redirect=Dlog"></iframe>';
+function naverParagraph(text) {
+  return `<p class="se-text-paragraph se-text-paragraph-align-left">${text}</p>`;
+}
+const naverArticle = `<title>블로그</title><h1>블로그 홈</h1>
+  <div class="se-viewer se-theme-default">
+    <div class="se-documentTitle"><div class="se-title-text">공식 &amp; 제목</div><div>작성자</div></div>
+    <div class="se-main-container">
+      <div class="se-text">${naverParagraph("첫 <strong>문단</strong>")}${naverParagraph("둘째 문단")}</div>
+      <div class="se-quotation"><blockquote>${naverParagraph("인용문")}</blockquote></div>
+      <div class="se-file"><div>첨부 파일 목록</div></div>
+      <div class="se-oglink"><p>링크 미리보기</p></div>
+      <ul><li>${naverParagraph('목록과 <a href="/link">본문 링크</a>')}</li></ul>
+      <table><tr><td>${naverParagraph("표 왼쪽")}</td><td>${naverParagraph("표 오른쪽")}</td></tr></table>
+      <div aria-hidden="true">${naverParagraph("숨긴 문장")}</div>
+      ${naverParagraph("<br>")}${naverParagraph("마지막 문단")}
+    </div>
+    <div>${naverParagraph("댓글 영역")}</div>
+  </div>`;
+const naverExpected = {
+  title:"공식 & 제목",
+  paragraphs:["첫 문단","둘째 문단","인용문","목록과 본문 링크","표 왼쪽","표 오른쪽","마지막 문단"],
+  sourceUrl:naverMobile,
+};
+
+test("Naver desktop permalink and PostView import only the same official mobile post",async t=>{
+  const {calls,external}=mockNetwork(t,[{html:naverFrame},{html:naverArticle},{html:naverArticle},{html:naverArticle}]);
+  assert.deepEqual(await importUrl(`${naverDesktop}?from=share`),naverExpected);
+  assert.deepEqual(await importUrl(naverPostView),naverExpected);
+  assert.deepEqual(calls,[`${naverDesktop}?from=share`,naverMobile,naverPostView,naverMobile]);
+  assert.equal(external.mock.callCount(),0);
+});
+
+test("Naver mobile post imports directly in order and fails when the title or body is ambiguous",async t=>{
+  const {calls}=mockNetwork(t,[
+    {html:naverArticle},
+    {html:naverArticle.replace('class="se-title-text"','class="blog-title"')},
+    {html:naverArticle.replace('</table>','</table><div class="se-main-container"></div>')},
+  ]);
+  assert.deepEqual(await importUrl(naverMobile),naverExpected);
+  await assert.rejects(importUrl(naverMobile),/정확히 찾을 수 없습니다/);
+  await assert.rejects(importUrl(naverMobile),/정확히 찾을 수 없습니다/);
+  assert.deepEqual(calls,[naverMobile,naverMobile,naverMobile]);
+});
+
+test("Naver desktop restrictions and unrelated frames or redirect targets stop before the mobile fetch",async t=>{
+  const {calls}=mockNetwork(t,[
+    {status:403},
+    {html:`<meta itemprop="isAccessibleForFree" content="false">${naverFrame}`},
+    {html:naverFrame.replace('123456789012','987654321')},
+    {html:naverFrame.replace('src="/','src="https://example.com/')},
+    {status:302,headers:{location:'https://m.blog.naver.com/test-blog/987654321'}},
+    {html:naverFrame},
+    {html:`<script type="application/ld+json">{"isAccessibleForFree":false}</script>${naverArticle}`},
+  ]);
+  await assert.rejects(importUrl(naverDesktop),/접근을 제한/);
+  await assert.rejects(importUrl(naverDesktop),/유료벽/);
+  await assert.rejects(importUrl(naverDesktop),/본문/);
+  await assert.rejects(importUrl(naverDesktop),/본문/);
+  await assert.rejects(importUrl(naverDesktop),/본문/);
+  await assert.rejects(importUrl(naverDesktop),/유료벽/);
+  assert.deepEqual(calls,[naverDesktop,naverDesktop,naverDesktop,naverDesktop,naverDesktop,naverDesktop,naverMobile]);
+});
+
+test("Naver-looking URLs on another host use the generic importer",async t=>{
+  const url = "https://blog.naver.com.example.org/test-blog/123456789012";
+  const {calls}=mockNetwork(t,[{html:`<article><h1>일반 기사</h1><p>${A}</p></article>${naverFrame}`}]);
+  assert.deepEqual(await importUrl(url),{title:"일반 기사",paragraphs:[A],sourceUrl:url});
+  assert.deepEqual(calls,[url]);
+});
+
 test("fallback makes only the original pinned HTTP request; no script/resource fetch",async t=>{
   const html=title+essay+ '<script src="https://example.invalid/external.js"></script><img src="https://example.invalid/pixel">';
   const {calls,external}=mockNetwork(t,[{html}]);

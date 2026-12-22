@@ -8,8 +8,11 @@ import { MAX_PARAGRAPHS, MAX_PARAGRAPH_BYTES, MAX_TXT_BYTES } from "./txt-import
 import { readabilityContent } from "./url-readability";
 
 const MAX_HTML = 2_000_000;
+const NAVER_BLOG = 'blog.naver.com';
+const NAVER_MOBILE_BLOG = 'm.blog.naver.com';
 type Node = DefaultTreeAdapterMap["node"];
 const failure = (message: string) => new Error(message);
+const noArticle = () => failure('정적 아티클의 본문을 정확히 찾을 수 없습니다. 읽고 사용할 권한이 있는 본문을 직접 붙여넣어 주세요.');
 
 /** The response and decompressed document share the same strict size cap. */
 export function decodeHtml(bytes: Buffer, contentType: string, encoding = "identity") {
@@ -169,12 +172,15 @@ function explicitRoot(n: Node) {
   const a=attrs(n);
   return a.itemprop==='articleBody' || bodyHint.test(`${a.id??''} ${a.class??''}`);
 }
+function paragraphTexts(raw: string) {
+  return raw.split(/\n\s*\n/).map(normalize).filter(Boolean);
+}
 function collect(root: Node, trusted: boolean) {
   const paragraphs: string[] = [];
   let rootHeading = '';
   let linkChars = 0, pCount=0;
   function append(raw: string, allowShort: boolean) {
-    for (const piece of raw.split(/\n\s*\n/).map(normalize).filter(Boolean)) {
+    for (const piece of paragraphTexts(raw)) {
       if (allowShort || piece.length>=30 || (trusted && /[.!?。！？…][”’"']?$/.test(piece))) paragraphs.push(piece);
     }
   }
@@ -307,12 +313,26 @@ function wikisourceWork(doc: Node, deadline: number) {
   return {workTitle, paragraphs};
 }
 
-export function extractArticle(html: string, deadline = Date.now()+12000, hostname = '') {
+function readArticleDocument(html: string, deadline: number) {
   if (Buffer.byteLength(html,'utf8')>MAX_HTML) throw failure('페이지 크기가 제한을 초과했습니다.');
   checkDeadline(deadline);
   const doc=parse(html);
   validateTree(doc,deadline);
-  let blocked=false,title='',heading='';
+  let blocked=false;
+  walk(doc,n=>{
+    const t=tags(n),a=attrs(n);
+    // Evaluate access restrictions on original HTML before removing anything.
+    if ((t==='meta' && /isAccessibleForFree/i.test(a.itemprop??'') && a.content?.toLowerCase()==='false') ||
+        accessMarker.test(`${a.id??''} ${a.class??''}`) ||
+        (t==='script' && a.type==='application/ld+json' && /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(children(n).map(c=>'value' in c?c.value:'').join('')))) blocked=true;
+  });
+  if (blocked || accessText.test(normalize(content(doc)))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  return doc;
+}
+
+export function extractArticle(html: string, deadline = Date.now()+12000, hostname = '') {
+  const doc = readArticleDocument(html, deadline);
+  let title='',heading='';
   const roots:Node[]=[],scopes:Node[]=[];
   walk(doc,n=>{
     const t=tags(n),a=attrs(n);
@@ -320,12 +340,7 @@ export function extractArticle(html: string, deadline = Date.now()+12000, hostna
     if(t==='h1' && visibleHeading(n)) heading||=normalize(content(n));
     if(t==='article'||t==='main'||a.role==='main'||explicitRoot(n)) roots.push(n);
     if((t==='div'||t==='section'||t==='article'||t==='main') && visible(n)) scopes.push(n);
-    // Evaluate access restrictions on original HTML before removing anything.
-    if ((t==='meta' && /isAccessibleForFree/i.test(a.itemprop??'') && a.content?.toLowerCase()==='false') ||
-        accessMarker.test(`${a.id??''} ${a.class??''}`) ||
-        (t==='script' && a.type==='application/ld+json' && /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(children(n).map(c=>'value' in c?c.value:'').join('')))) blocked=true;
   });
-  if (blocked || accessText.test(normalize(content(doc)))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
   if (/(^|\.)wikisource\.org$/i.test(hostname)) {
     const work = wikisourceWork(doc, deadline);
     if (!work) throw failure('위키문헌의 본문을 구분하지 못했습니다. 본문을 직접 붙여넣어 주세요.');
@@ -346,10 +361,109 @@ export function extractArticle(html: string, deadline = Date.now()+12000, hostna
   }
   const fallback=fallbackArticle(scopes,heading,title,deadline);
   if(fallback) return fallback;
-  throw failure('정적 아티클의 본문을 정확히 찾을 수 없습니다. 읽고 사용할 권한이 있는 본문을 직접 붙여넣어 주세요.');
+  throw noArticle();
+}
+
+function naverPostPath(url: URL) {
+  if (url.hostname !== NAVER_BLOG && url.hostname !== NAVER_MOBILE_BLOG) return null;
+  if (url.pathname === '/PostView.naver') {
+    const blogs = url.searchParams.getAll('blogId');
+    const posts = url.searchParams.getAll('logNo');
+    if (blogs.length === 1 && posts.length === 1 && /^[\w-]+$/.test(blogs[0]) && /^[1-9]\d*$/.test(posts[0])) {
+      return `/${blogs[0]}/${posts[0]}`;
+    }
+    return null;
+  }
+  const path = url.pathname.replace(/\/$/, '');
+  return /^\/[\w-]+\/[1-9]\d*$/.test(path) ? path : null;
+}
+
+function hasClass(node: Node, name: string) {
+  return attrs(node).class?.split(/\s+/).includes(name) ?? false;
+}
+
+function naverPostContent(doc: Node) {
+  const titles: Node[] = [];
+  const bodies: Node[] = [];
+  walk(doc, node => {
+    if (hasClass(node, 'se-title-text') && visible(node)) titles.push(node);
+    if (hasClass(node, 'se-main-container') && visible(node)) bodies.push(node);
+  });
+  if (titles.length !== 1 || bodies.length !== 1) return null;
+
+  const body = bodies[0];
+  const viewer = 'parentNode' in body ? body.parentNode : null;
+  if (!viewer || !hasClass(viewer, 'se-viewer')) return null;
+  let titleOwner: Node | null = titles[0];
+  while (titleOwner && !hasClass(titleOwner, 'se-viewer')) {
+    titleOwner = 'parentNode' in titleOwner ? titleOwner.parentNode : null;
+  }
+  const title = normalize(content(titles[0]));
+  return titleOwner === viewer && title ? {title, body} : null;
+}
+
+function naverFrameMatches(doc: Node, desktopUrl: URL, postPath: string) {
+  const frames: Node[] = [];
+  walk(doc, node => {
+    const parent = 'parentNode' in node ? node.parentNode : null;
+    if (tags(node) === 'iframe' && attrs(node).id === 'mainFrame' && !concealed(node) && parent && visible(parent)) frames.push(node);
+  });
+  if (frames.length !== 1) return false;
+
+  // The frame identifies the post. Its URL is never used as a fetch target.
+  const src = attrs(frames[0]).src;
+  if (!src) return false;
+  try {
+    const frame = new URL(src, desktopUrl);
+    return frame.origin === desktopUrl.origin && frame.pathname === '/PostView.naver' && naverPostPath(frame) === postPath;
+  } catch {
+    return false;
+  }
+}
+
+function extractNaverMobileArticle(doc: Node, deadline: number) {
+  const post = naverPostContent(doc);
+  if (!post) throw noArticle();
+
+  const paragraphs: string[] = [];
+  // SmartEditor uses these paragraphs for prose, lists, quotes and tables.
+  // File controls and link previews use separate markup inside the body.
+  walk(post.body, node => {
+    if (tags(node) === 'p' && hasClass(node, 'se-text-paragraph') && visible(node)) {
+      paragraphs.push(...paragraphTexts(content(node)));
+    }
+  });
+  if (!paragraphs.length) throw noArticle();
+  if (paragraphs.some(p => accessText.test(p))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  assertParagraphLimits(paragraphs);
+  checkDeadline(deadline);
+  return {title:post.title.slice(0,150),paragraphs};
 }
 export async function importUrl(value: string) {
-  let url=validateUrl(value); const deadline=Date.now()+12000;
-  for(let i=0;i<4;i++) { const result=await getPage(url,deadline); if(result.redirect) { if(i===3) throw failure('리다이렉트 제한을 초과했습니다.'); const next=validateUrl(new URL(result.redirect,url).href); if(url.protocol==='https:'&&next.protocol==='http:') throw failure('안전하지 않은 리다이렉트입니다.'); url=next; continue; } return {...extractArticle(result.html??'',deadline,url.hostname),sourceUrl:url.href}; }
+  let url = validateUrl(value);
+  const deadline = Date.now()+12000;
+  for (let hop=0; hop<4; hop++) {
+    const postPath = naverPostPath(url);
+    const result = await getPage(url,deadline);
+    let target = result.redirect;
+    if (!target) {
+      const html = result.html ?? '';
+      if (!postPath) return {...extractArticle(html,deadline,url.hostname),sourceUrl:url.href};
+
+      const doc = readArticleDocument(html,deadline);
+      if (url.hostname === NAVER_MOBILE_BLOG) return {...extractNaverMobileArticle(doc,deadline),sourceUrl:url.href};
+
+      // Check the original desktop response first, including access markers.
+      if (!naverFrameMatches(doc,url,postPath) && !(url.pathname === '/PostView.naver' && naverPostContent(doc))) throw noArticle();
+      target = `https://${NAVER_MOBILE_BLOG}${postPath}`;
+    }
+
+    if (hop === 3) throw failure('리다이렉트 제한을 초과했습니다.');
+    const next = validateUrl(new URL(target,url).href);
+    if (url.protocol === 'https:' && next.protocol === 'http:') throw failure('안전하지 않은 리다이렉트입니다.');
+    if (postPath && naverPostPath(next) !== postPath) throw noArticle();
+    checkDeadline(deadline);
+    url = next;
+  }
   throw failure('URL을 가져오지 못했습니다.');
 }
