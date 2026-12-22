@@ -1,3 +1,4 @@
+import { exampleId, exampleTitle } from "@/lib/example-reading";
 import Link from "next/link";
 import HomeAccountLinks from "./home-account-links";
 import ImportSwitcher from "./import-switcher";
@@ -16,8 +17,9 @@ export default function Home() {
       <ImportSwitcher />
       <section className="geulit-example">
         <h2 className="text-2xl font-semibold">테스트 글 읽기</h2>
-        <p>준비된 글로 읽기와 맥락 확인을 시작할 수 있어요.</p>
-        <Link prefetch={false} className="app-button" href="/read/00000000-0000-4000-8000-000000000002">읽기 시작하기</Link>
+        <p className="font-semibold">{exampleTitle}</p>
+        <p className="text-sm">유승엽 · 김진희 (2014) · 논문 28쪽 · 표는 텍스트로 제공됩니다.</p>
+        <Link prefetch={false} className="app-button" href={`/read/${exampleId}`}>읽기 시작하기</Link>
       </section>
     </main>
   );

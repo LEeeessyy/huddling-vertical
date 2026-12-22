@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isExampleReading } from "@/lib/example-reading";
 import type { ImportedReading, ReadingPosition } from "@/lib/reading-transfer";
 
 export async function accountAction(body: Record<string, unknown>) {
@@ -90,7 +91,7 @@ export function ConnectReading({ data, blocked, onConnected, onBusy }: { data: I
     } catch (err) { setNotice(err instanceof Error ? err.message : "계정 연결에 실패했습니다."); }
     finally { setBusy(false); onBusy(false); }
   }
-  if (!enabled || data.accountOwned || !data.tabToken || data.document.id === "00000000-0000-4000-8000-000000000002") return null;
+  if (!enabled || data.accountOwned || !data.tabToken || isExampleReading(data.document.id)) return null;
   return <section className="space-y-2 rounded border p-3 text-sm">
     <p>지금 글을 계정에 연결하면 다음에 이어 읽을 수 있어요. 이 탭을 닫지 말고 새 탭에서 로그인해 주세요.</p>
     <a href="/login" target="_blank" rel="noopener noreferrer" className="underline">새 탭에서 로그인</a>
