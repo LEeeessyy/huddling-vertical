@@ -42,7 +42,7 @@ function Measurement({ data }: { data: Reading }) {
       if (action === "grant" && result.granted) setConsent("granted");
       if (action === "decline") setConsent("declined");
       if (action === "withdraw") setConsent("withdrawn");
-      if (action === "test") setNotice(result.recorded ? "테스트 이벤트가 저장되었습니다." : "테스트 이벤트가 저장되지 않았습니다.");
+      if (action === "test") setNotice("테스트를 마쳤습니다.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "처리 실패. 원문은 계속 읽을 수 있습니다.");
     } finally {
@@ -76,18 +76,21 @@ type Recovery =
 
 type FeedbackTarget = { originId: string; version: number; attemptId: string; proof: string };
 
-function RecoveryFeedback({ data, target }: { data: Reading; target: FeedbackTarget }) {
+function ReturnNotice({ data, target, cancelled }: { data: Reading; target: FeedbackTarget | null; cancelled: boolean }) {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  const [done, setDone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(true);
   const [notice, setNotice] = useState("");
-  async function respond(choice: "ready" | "difficult" | "skip") {
-    if (inFlight.current || done) return;
-    if (choice === "skip") {
-      setDone(true);
-      setNotice("응답을 건너뛰었습니다. 계속 읽을 수 있어요.");
-      return;
-    }
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (open || paused || !visible) return;
+    const timer = window.setTimeout(() => setVisible(false), notice || !target ? 3000 : 8000);
+    return () => window.clearTimeout(timer);
+  }, [open, paused, visible, notice, target]);
+
+  async function respond(choice: "ready" | "difficult") {
+    if (!target || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setNotice("");
@@ -98,33 +101,36 @@ function RecoveryFeedback({ data, target }: { data: Reading; target: FeedbackTar
           documentId: data.document.id, version: target.version, originId: target.originId,
           attemptId: target.attemptId, feedbackProof: target.proof, choice }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      setDone(true);
-      setNotice((result.choice === "difficult" ? "필요하면 앞선 맥락을 다시 확인할 수 있어요." : "이어서 읽어보세요.") +
-        (result.recorded ? " 응답 저장됨." : " 응답 저장 안 됨.") +
-        (typeof result.durationMs === "number" ? ` 회복 시간: ${(result.durationMs / 1000).toFixed(1)}초.` : ""));
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "응답 처리 실패. 계속 읽을 수 있어요.");
+      if (!response.ok) throw new Error();
+      setNotice(choice === "difficult" ? "맥락을 다시 확인해 보세요." : "이어서 읽어보세요.");
+    } catch {
+      setNotice("응답을 보내지 못했어요.");
     } finally {
       inFlight.current = false;
       setBusy(false);
+      setPaused(false);
+      setOpen(false);
     }
   }
 
-  return <section className="space-y-2 rounded border p-3 text-sm" aria-label="회복 자기보고">
-    {!done && <>
-      <p>지금 이어서 읽을 준비가 되었나요? (선택)</p>
-      <div className="flex flex-wrap gap-2">
-        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("ready")}>이어서 읽을 수 있어요</button>
-        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("difficult")}>아직 어려워요</button>
-        <button className="rounded border px-3 py-2" disabled={busy} onClick={() => void respond("skip")}>건너뛰기</button>
-      </div>
-      <p>응답하지 않아도 계속 읽거나 다시 탐색할 수 있습니다.</p>
+  if (!visible) return null;
+  return <div className="return-notice"
+    onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+    onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
+    onKeyDown={e => { if (e.key === "Escape") setVisible(false); }}>
+    <span role="status">{notice || (cancelled ? "탐색 취소" : "복귀 완료")}</span>
+    {target && !notice && <>
+      <button aria-expanded={open} onClick={() => setOpen(!open)}>의견 남기기</button>
+      {open && <section aria-label="회복 자기보고">
+        <p>지금 이어서 읽을 준비가 되었나요? (선택)</p>
+        <div className="flex flex-wrap gap-2">
+          <button disabled={busy} onClick={() => void respond("ready")}>이어서 읽을 수 있어요</button>
+          <button disabled={busy} onClick={() => void respond("difficult")}>아직 어려워요</button>
+          <button disabled={busy} onClick={() => setVisible(false)}>건너뛰기</button>
+        </div>
+      </section>}
     </>}
-    {busy && <p role="status">응답 처리 중…</p>}
-    {notice && <p role="status">{notice}</p>}
-  </section>;
+  </div>;
 }
 
 function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading; blocked: boolean; tools: ReactNode; onStart: (origin: Origin) => Promise<void>; onEnd: () => void }) {
@@ -138,7 +144,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
   const [hideContext, setHideContext] = useState(false);
   const [returnError, setReturnError] = useState("");
   const [feedback, setFeedback] = useState<FeedbackTarget | null>(null);
-  const [returnNotice, setReturnNotice] = useState<{ originId: string; message: string } | null>(null);
+  const [returned, setReturned] = useState<{ originId: string; cancelled: boolean } | null>(null);
   const resultPending = useRef<"success" | "fail" | "cancel" | null>(null);
   const [hasPendingResult, setHasPendingResult] = useState(false);
   const [left, setLeft] = useState(false);
@@ -187,7 +193,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
     pending.current = true;
     setNavigationNotice("");
     setReturnError("");
-    setReturnNotice(null);
+    setReturned(null);
     setFeedback(null);
     resultPending.current = null;
     setHasPendingResult(false);
@@ -320,9 +326,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           setFeedback({ originId: active.origin.paragraphId, version: active.origin.version,
             attemptId: active.attemptId, proof: result.feedbackProof });
         }
-        setReturnNotice({ originId: active.origin.paragraphId,
-          message: (outcome === "success" ? "읽던 위치로 복귀했습니다." : "맥락 확인을 취소했습니다.") +
-            (result.recorded ? " 이벤트 저장됨." : " 이벤트 저장 안 됨.") });
+        setReturned({ originId: active.origin.paragraphId, cancelled: outcome === "cancel" });
       }
     } catch (error) {
       setHideContext(false);
@@ -336,7 +340,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
   const focused = !hideContext && recovery?.kind === "previous" ? recovery : null;
   const originOrdinal = data.paragraphs.find(item => item.id === recovery?.origin.paragraphId)?.ordinal ?? 0;
   return <>
-    <div className="geulit-mobile-tabs" role="tablist" aria-label="읽기 메뉴">
+    <div className="geulit-mobile-tabs" inert={!!recovery && !hideContext && mobile === "reader"} role="tablist" aria-label="읽기 메뉴">
       {([["document","문서"],["reader","읽기"],["tools","도구"]] as const).map(([key,label]) =>
         <button key={key} type="button" role="tab" aria-selected={mobile === key} onClick={() => setMobile(key)}>{label}</button>)}
     </div>
@@ -348,7 +352,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           <div className="geulit-document-content"><h3>{data.document.title}</h3><p className="text-sm">{data.paragraphs.length}개 문단</p><p className="text-sm break-all">읽기 세션: {data.sessionId}</p>{data.accountOwned && <p className="text-sm">계정에 저장된 글 · <a href="/recent" className="underline">최근 글</a></p>}{tools}</div>
         </div>
       </aside>
-      <div className="geulit-center" data-exploring={!!focused}><h1>{data.document.title}</h1>
+      <div className="geulit-center" data-exploring={!!focused} data-restoring={hideContext}><h1>{data.document.title}</h1>
 <article className="geulit-article">
     {data.paragraphs.map((p, index) => <div key={p.id} className="geulit-paragraph"
       data-context={focused?.previous.id === p.id ? "focused" : focused?.origin.paragraphId === p.id ? "origin" : undefined}>
@@ -357,11 +361,8 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
       <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={0} onKeyDown={event => {
         if (event.target === event.currentTarget && event.key === "Enter" && index > 0 && !recovery) void start(p, event.currentTarget);
       }}>{ink.render(`paragraph-${p.id}`, p.text)}</p>
-      {returnNotice?.originId === p.id && <p role="status" className="text-sm">{returnNotice.message}</p>}
-      {feedback?.originId === p.id && <RecoveryFeedback key={feedback.attemptId} data={data} target={feedback} />}
-
     </div>)}
-    <ReadingFocus disabled={blocked || !!recovery} onStart={(index, element) => void start(data.paragraphs[index], element)} />
+    <ReadingFocus restoredId={returned && !returned.cancelled ? returned.originId : undefined} disabled={blocked || !!recovery} onStart={(index, element) => void start(data.paragraphs[index], element)} />
   </article>
   {ink.menu}
       </div>
@@ -375,6 +376,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           </div>
         </div>
       </aside>
+      {returned && <ReturnNotice data={data} target={feedback} cancelled={returned.cancelled} />}
       {!hideContext && recovery && <ContextBar paragraphId={focused?.previous.id}>
         {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
         {recovery.kind === "no_previous" && <p role="status">이전 문단이 없습니다.</p>}

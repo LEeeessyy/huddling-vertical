@@ -2,9 +2,11 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 export function ReadingFocus({
   disabled,
+  restoredId,
   onStart,
 }: {
   disabled: boolean;
+  restoredId?: string;
   onStart: (index: number, element: HTMLParagraphElement) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -70,7 +72,7 @@ export function ReadingFocus({
       if (!frame)
         frame = requestAnimationFrame(() => {
           frame = 0;
-          update();
+          update(pinned ? restored : undefined);
         });
     }
     function point(event: PointerEvent) {
@@ -82,25 +84,37 @@ export function ReadingFocus({
       const p =
         event.target instanceof Element &&
         event.target.closest<HTMLParagraphElement>("p[data-ordinal]");
-      if (p && p !== paragraphs[current]) update(paragraphs.indexOf(p));
+      if (p && p !== paragraphs[current]) {
+        pinned = false;
+        update(paragraphs.indexOf(p));
+      }
     }
-    update();
+    // Preserve the chosen paragraph until the reader scrolls or points elsewhere.
+    const restored = paragraphs.findIndex(p => p.id === "paragraph-" + restoredId);
+    const initialY = window.scrollY;
+    let pinned = restored >= 0;
+    function onScroll() {
+      if (pinned && Math.abs(window.scrollY - initialY) < 1) return;
+      pinned = false;
+      schedule();
+    }
+    update(pinned ? restored : undefined);
     const observer = new ResizeObserver(schedule);
     observer.observe(article);
-    window.addEventListener("scroll", schedule);
+    window.addEventListener("scroll", onScroll);
     window.addEventListener("resize", schedule);
     article.addEventListener("pointermove", point);
     article.addEventListener("pointerup", point);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", schedule);
       article.removeEventListener("pointermove", point);
       article.removeEventListener("pointerup", point);
       paragraphs[current]?.classList.remove("is-current");
     };
-  }, []);
+  }, [restoredId]);
   return (
     <button
       ref={ref}
@@ -152,9 +166,9 @@ export function ContextBar({
       Math.max(
         header?.getBoundingClientRect().bottom ?? 0,
         tabs?.getBoundingClientRect().bottom ?? 0,
+        bar.current?.getBoundingClientRect().bottom ?? 0,
       ) + 24;
-    const bottom =
-      (bar.current?.getBoundingClientRect().top ?? innerHeight) - 24;
+    const bottom = innerHeight - 24;
     const rect = element.getBoundingClientRect();
     if (!bar.current?.contains(document.activeElement))
       element.focus({ preventScroll: true });
