@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Landing from "./landing";
 import Link from "next/link";
 import HomeAccountLinks from "./home-account-links";
@@ -13,9 +14,13 @@ export const metadata = {
   twitter: { card: "summary_large_image", title, description, images }
 };
 
-export default async function Home({ searchParams }: {
-  searchParams: Promise<{ start?: string }>
-}) {
+type Props = { searchParams: Promise<{ start?: string }> };
+
+export default function Home(props: Props) {
+  return <Suspense fallback={<Landing />}><Entry {...props} /></Suspense>;
+}
+
+async function Entry({ searchParams }: Props) {
   if ((await searchParams).start !== "1") return <Landing />;
   return (
     <main className="geulit-home">
