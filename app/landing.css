@@ -7,7 +7,7 @@
 .gl header{height:88px}
 .gl h1,.gl h2{font-size:28px;font-weight:700;line-height:1.3}
 .gl header a,.gl .gl-down,.gl-row p:first-child,.gl-hero p:first-child{color:#6b7280;font-size:14px}
-.gl-hero{flex-direction:column;justify-content:center;text-align:center;visibility:hidden;opacity:0;transform:translateY(24px);transition:opacity .65s,transform .75s ease-out,visibility 0s .75s}
+.gl-hero{flex-direction:column;justify-content:center;text-align:center;visibility:hidden}
 .gl-hero svg{max-width: min(280px,36svh)}
 .gl-stick header{position:absolute;top:0;z-index:1}
 .gl-more,.conclusion .gl-skip{display:none}
@@ -16,7 +16,7 @@
 #intro-end{position:absolute;bottom:0;height:100vh;width:1px;pointer-events:none}
 .gl-down{position:absolute;bottom:0;background:#f6f7f8;width:100%;transition:opacity .3s}
 .conclusion .gl-down{opacity:0}
-.conclusion .gl-hero{visibility:visible;opacity:1;transform:none;transition-delay:.2s,.2s,0s}
+.conclusion .gl-hero{visibility:visible}
 .conclusion article{opacity:0;pointer-events:none}
 @media(max-height:680px){.gl-hero svg{display:none}}
 @media(max-height:480px){.gl-hero{padding-top:48px}.gl-stick header{height:44px}.gl-hero p:first-child{display:none}.gl-hero .gl-start{margin-top:12px}}
@@ -85,4 +85,29 @@
 .gl-stick:before,.gl-import{display:none}
 .demo2 .gl-scroll{transform:translateY(-504px)}
 .demo1 .gl-par:first-of-type p,.demo2 .gl-par:last-of-type p{background:#e5e7eb}
+}
+
+@keyframes gl-enter{
+  from{opacity:0;translate:0 18px}
+  to{opacity:1;translate:0 0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .gl article p:nth-child(2){--order:1}
+  .gl article p:nth-child(3){--order:2}
+  .gl-down{--order:3}
+  :is(.gl-hero,.gl-row) > div > h2,.gl footer .gl-start{--order:1}
+  :is(.gl-hero,.gl-row) > div > p:last-of-type{--order:2}
+  .gl-hero .gl-start,.gl-row .gl-crop{--order:3}
+  .gl-hero svg{--order:4}
+  .conclusion .gl-hero{--lead:180ms}
+
+  .gl-ready :is(.gl-row,footer):not(.gl-visible):not(:focus-within) > *{opacity:0}
+  .gl article p,.gl-story:not(.conclusion) .gl-down,
+  .conclusion .gl-hero > div > *,.conclusion .gl-hero > svg,
+  .gl-row.gl-visible > div:first-child > *,.gl-row.gl-visible > .gl-crop,
+  .gl footer.gl-visible > *{
+    animation:gl-enter 520ms cubic-bezier(.2,.7,.2,1) backwards;
+    animation-delay:calc(var(--lead,0ms) + var(--order,0) * 100ms);
+  }
+  .gl .gl-start:focus-visible{animation:none}
 }

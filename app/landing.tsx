@@ -120,7 +120,28 @@ function Hero(){
 function Start(){return <a className="gl-start" href="/?start=1">시작하기 <span aria-hidden="true">→</span></a>}
 
 export default function Landing(){
-  return <main className="gl" lang="ko">
+  const landing = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = landing.current!;
+    if (!("IntersectionObserver" in window)) return;
+
+    // Replay only after a section has fully left the viewport.
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) entry.target.classList.remove("gl-visible");
+        else if (entry.intersectionRatio >= .18) entry.target.classList.add("gl-visible");
+      }
+    }, { threshold: [0, .18] });
+
+    root.querySelectorAll(".gl-row, footer").forEach(section => observer.observe(section));
+    root.classList.add("gl-ready");
+    return () => {
+      observer.disconnect();
+      root.classList.remove("gl-ready");
+    };
+  }, []);
+
+  return <main ref={landing} className="gl" lang="ko">
     <Story/>
     <div id="features">{steps.map(([label,title,a,b],i)=><section className="gl-row" key={title}>
       <div><p>{label}</p><h2>{title}</h2><p>{a}<br/>{b}</p></div>
