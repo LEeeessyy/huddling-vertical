@@ -16,7 +16,7 @@ export default function PdfImportForm() {
     const form = new FormData(event.currentTarget);
     const file = form.get("file");
     if (!(file instanceof File) || !file.size || file.size > MAX_PDF_BYTES || !/\.pdf$/i.test(file.name)) {
-      setError("4MB 이하의 PDF 파일을 선택해주세요."); return;
+      setError(!(file instanceof File) || !file.name ? "PDF 파일을 선택해 주세요." : !file.size ? "빈 PDF 파일입니다. 읽을 내용이 있는 파일을 선택해 주세요." : file.size > MAX_PDF_BYTES ? "PDF 파일이 4MB를 초과합니다. 더 작은 파일을 선택해 주세요." : "PDF 형식의 파일을 선택해 주세요."); return;
     }
     setBusy(true);
     try {
@@ -27,7 +27,7 @@ export default function PdfImportForm() {
       stageReading(reading);
       router.push("/read/" + encodeURIComponent(reading.document.id));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "PDF 가져오기에 실패했습니다.");
+      setError(error instanceof Error ? (error.message === "4MB 이하의 올바른 PDF 파일을 선택해주세요." ? "PDF 파일의 형식을 확인할 수 없습니다. 정상적인 PDF 파일을 선택해 주세요." : error.message) : "PDF 가져오기에 실패했습니다.");
       setBusy(false);
     }
   }
