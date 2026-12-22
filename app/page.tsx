@@ -7,7 +7,8 @@ import "./geulit-ui.css";
 
 const title = "글잇 | 놓친 문단을 찾고 읽던 곳으로";
 const description = "긴 글을 읽다 흐름을 놓쳤을 때, 필요한 앞 문단을 확인하고 읽던 자리로 돌아오세요.";
-const images = ["https://huddling-vertical.vercel.app/geulit.png"];
+const host = process.env.VERCEL_URL;
+const images = [host ? `https://${host}/geulit.png` : "https://huddling-vertical.vercel.app/geulit.png"];
 export const metadata = {
   title, description,
   openGraph: { title, description, images, locale: "ko_KR" },
@@ -17,7 +18,7 @@ export const metadata = {
 type Props = { searchParams: Promise<{ start?: string }> };
 
 export default function Home(props: Props) {
-  return <Suspense fallback={<Landing />}><Entry {...props} /></Suspense>;
+  return <Suspense fallback={null}><Entry {...props} /></Suspense>;
 }
 
 async function Entry({ searchParams }: Props) {
@@ -40,6 +41,7 @@ async function Entry({ searchParams }: Props) {
     </main>
   );
 }
+
 
 
 

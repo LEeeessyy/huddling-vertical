@@ -41,7 +41,7 @@
 .gl-window{height:460px;overflow:hidden}
 .gl-par{height:224px;font-size:19px;line-height:1.8}
 .gl-par small{background:#f0f1f2;color:#374151}
-.gl-read,.gl-import,.gl-scroll,.gl-submit,.gl-par p{animation:5s infinite both paused}
+.gl-read,.gl-import,.gl-scroll,.gl-submit,.gl-par p{animation-duration:5s;animation-iteration-count:infinite;animation-fill-mode:both;animation-play-state:paused}
 .gl-read{animation-name:reveal}
 .gl-import{animation-name:hideForm}
 .gl-submit{animation-name:press}
@@ -50,8 +50,8 @@
 .demo1 .gl-par:first-of-type p,.demo2 .gl-par:last-of-type p{animation-name:selectLine}
 .gl-crop.playing *{animation-play-state:running}
 @keyframes press{16%,26%{transform:none}21%{transform:scale(.96)}}
-@keyframes reveal{0%,22%,100%{opacity:0;transform:translateY(12px)}28%,94%{opacity:1;transform:none}}
-@keyframes hideForm{0%,22%,100%{opacity:1}28%,94%{opacity:0}}
+@keyframes reveal{0%,25%,97%,100%{opacity:0;transform:translateY(12px)}28%,94%{opacity:1;transform:none}}
+@keyframes hideForm{0%,22%,100%{opacity:1}25%,97%{opacity:0}}
 @keyframes back{0%,36%,100%{transform:none}42%,55%{transform:translateY(-504px)}61%,71%{transform:translateY(-280px)}77%,94%{transform:none}}
 @keyframes returnToText{0%,36%,100%{transform:none}42%,50%,78%,94%{transform:translateY(-504px)}56%,72%{transform:none}}
 @keyframes selectLine{0%,77%,100%{background:transparent}83%,94%{background:#e5e7eb}}
