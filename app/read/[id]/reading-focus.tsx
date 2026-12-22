@@ -42,7 +42,10 @@ export function ReadingFocus({
       }
       const p = paragraphs[index];
       const rect = p.getBoundingClientRect();
-      const buttonTop = Math.max(rect.top, Math.min(line - 22, rect.bottom - 44));
+      const buttonTop = Math.max(
+        rect.top,
+        Math.min(line - 22, rect.bottom - 44),
+      );
       const y = buttonTop - article.getBoundingClientRect().top;
       if (index !== current) {
         paragraphs[current]?.classList.remove("is-current");
@@ -58,7 +61,10 @@ export function ReadingFocus({
       button.style.transform = "translateY(" + y + "px)";
       // Keep the three-line label inside the gutter even near the viewport edge.
       const buttonBottom = buttonTop + 44;
-      button.toggleAttribute("data-label-above", innerHeight - buttonBottom < 72);
+      button.toggleAttribute(
+        "data-label-above",
+        innerHeight - buttonBottom < 72,
+      );
     }
     function schedule() {
       if (!frame)
@@ -101,7 +107,6 @@ export function ReadingFocus({
       type="button"
       disabled={disabled}
       className="geulit-context-trigger"
-      aria-haspopup="dialog"
       onClick={(e) => {
         const i = Number(e.currentTarget.dataset.index);
         const p = e.currentTarget
@@ -128,58 +133,86 @@ export function ReadingFocus({
   );
 }
 
-export function ContextPopup({
+// Only move the page when the selected paragraph is outside the reading area.
+export function ContextBar({
+  paragraphId,
   children,
-  dismiss,
 }: {
+  paragraphId?: string;
   children: ReactNode;
-  dismiss: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const dialog = ref.current!;
-    const anchor = document.querySelector(".geulit-context-trigger")!;
-    dialog.showModal();
-    function align() {
-      const rect = anchor.getBoundingClientRect();
-      dialog.style.left =
-        Math.max(
-          12,
-          Math.min(
-            rect.left - dialog.offsetWidth - 10,
-            innerWidth - dialog.offsetWidth - 12,
-          ),
-        ) + "px";
-      dialog.style.top =
-        Math.max(
-          12,
-          Math.min(rect.top, innerHeight - dialog.offsetHeight - 12),
-        ) + "px";
+    if (!paragraphId) return;
+    const element = document.getElementById("paragraph-" + paragraphId);
+    if (!element) return;
+    const header = document.querySelector(".geulit-reader-header");
+    const tabs = document.querySelector(".geulit-mobile-tabs");
+    const top =
+      Math.max(
+        header?.getBoundingClientRect().bottom ?? 0,
+        tabs?.getBoundingClientRect().bottom ?? 0,
+      ) + 24;
+    const bottom =
+      (bar.current?.getBoundingClientRect().top ?? innerHeight) - 24;
+    const rect = element.getBoundingClientRect();
+    if (!bar.current?.contains(document.activeElement))
+      element.focus({ preventScroll: true });
+    if (rect.top < top || rect.bottom > bottom) {
+      const gap = Math.max(0, (bottom - top - rect.height) / 2);
+      window.scrollBy({
+        top: rect.top - top - gap,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
     }
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(dialog);
-    window.addEventListener("resize", align);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", align);
-      dialog.close();
-    };
+  }, [paragraphId]);
+
+  useLayoutEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const menu = bar.current?.querySelector("details[open]");
+      if (menu) menu.removeAttribute("open");
+      else
+        bar.current?.querySelector<HTMLButtonElement>("[data-return]")?.click();
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
   }, []);
   return (
-    <dialog
-      ref={ref}
-      className="geulit-context"
-      aria-label="앞선 맥락"
-      onCancel={(e) => {
-        e.preventDefault();
-        dismiss();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) dismiss();
-      }}
+    <nav
+      ref={bar}
+      id="context-navigation"
+      className="context-bar"
+      aria-label="앞선 맥락 탐색"
     >
-      <div>{children}</div>
-    </dialog>
+      {children}
+    </nav>
   );
+}
+
+export async function restoreScroll(target: number) {
+  const from = window.scrollY;
+  const distance = target - from;
+  if (
+    Math.abs(distance) < 3 ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    window.scrollTo({ top: target, behavior: "instant" });
+    return;
+  }
+  const start = performance.now();
+  await new Promise<void>((resolve) => {
+    function step(time: number) {
+      const t = Math.max(0, Math.min(1, (time - start) / 250));
+      window.scrollTo({
+        top: from + distance * (1 - (1 - t) ** 3),
+        behavior: "instant",
+      });
+      if (t < 1) requestAnimationFrame(step);
+      else resolve();
+    }
+    requestAnimationFrame(step);
+  });
 }

@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
-import { ReadingFocus, ContextPopup } from "./reading-focus";
+import { ReadingFocus, ContextBar, restoreScroll } from "./reading-focus";
 import { useAnnotations } from "./annotations";
 import AiChoice from "./ai-choice";
 import "../../geulit-ui.css";
@@ -240,7 +240,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
         // Only the viewed paragraph changes. Never replace the original position.
         setRecovery(current => current?.kind === "previous" && current.attemptId === recovery.attemptId
           ? { ...current, previous: result.paragraph } : current);
-        setNavigationNotice("탐색 이벤트: " + (result.recorded ? "저장됨" : "저장 안 됨"));
+
       } else throw new Error("탐색 결과를 처리하지 못했습니다.");
     } catch (error) {
       setNavigationNotice(error instanceof Error ? error.message : "문단 탐색 실패");
@@ -292,7 +292,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
           const top = readingTop();
           const target = Math.max(0, Math.min(maxScroll, anchor - Math.max(top, originTop.current)));
-          window.scrollTo({ top: target, behavior: "instant" });
+          await restoreScroll(target);
           await nextFrame();
           await nextFrame();
           const after = element.getBoundingClientRect();
@@ -333,6 +333,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
     }
   }
 
+  const focused = !hideContext && recovery?.kind === "previous" ? recovery : null;
   const originOrdinal = data.paragraphs.find(item => item.id === recovery?.origin.paragraphId)?.ordinal ?? 0;
   return <>
     <div className="geulit-mobile-tabs" role="tablist" aria-label="읽기 메뉴">
@@ -347,10 +348,12 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           <div className="geulit-document-content"><h3>{data.document.title}</h3><p className="text-sm">{data.paragraphs.length}개 문단</p><p className="text-sm break-all">읽기 세션: {data.sessionId}</p>{data.accountOwned && <p className="text-sm">계정에 저장된 글 · <a href="/recent" className="underline">최근 글</a></p>}{tools}</div>
         </div>
       </aside>
-      <div className="geulit-center"><h1>{data.document.title}</h1>
+      <div className="geulit-center" data-exploring={!!focused}><h1>{data.document.title}</h1>
 <article className="geulit-article">
-    {data.paragraphs.map((p, index) => <div key={p.id} className="geulit-paragraph">
+    {data.paragraphs.map((p, index) => <div key={p.id} className="geulit-paragraph"
+      data-context={focused?.previous.id === p.id ? "focused" : focused?.origin.paragraphId === p.id ? "origin" : undefined}>
       {p.sourcePage && data.paragraphs[index - 1]?.sourcePage !== p.sourcePage && <p className="text-sm opacity-70">PDF {p.sourcePage}페이지</p>}
+      {focused?.origin.paragraphId === p.id && <span className="context-origin">읽던 위치</span>}
       <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={0} onKeyDown={event => {
         if (event.target === event.currentTarget && event.key === "Enter" && index > 0 && !recovery) void start(p, event.currentTarget);
       }}>{ink.render(`paragraph-${p.id}`, p.text)}</p>
@@ -372,46 +375,36 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
           </div>
         </div>
       </aside>
-      {!hideContext && recovery && <ContextPopup dismiss={() => {
-        if (recovery.kind === "previous") {
-          if (!navigating && !hasPendingResult) void finish("cancel");
-        } else if (recovery.kind !== "loading") setRecovery(null);
-      }}>
-        <h3>앞선 맥락 확인</h3>
+      {!hideContext && recovery && <ContextBar paragraphId={focused?.previous.id}>
         {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
-        {recovery.kind === "no_previous" && <p role="status">첫 문단입니다. 이전 문단이 없습니다.</p>}
+        {recovery.kind === "no_previous" && <p role="status">이전 문단이 없습니다.</p>}
         {recovery.kind === "error" && <p role="alert">{recovery.message}</p>}
-        {recovery.kind === "previous" && <>
-          <h2 className="font-semibold">{recovery.previous.ordinal}번째 문단 원문</h2>
-          <p>{recovery.previous.text}</p>
-          <p className="text-sm">최초 복귀 위치: {originOrdinal}번째 문단</p>
-          <div className="flex flex-wrap gap-2">
-            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
-              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal)}
-              onClick={() => void navigate("previous")}>이전 문단</button>
-            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
-              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < originOrdinal)}
-              onClick={() => void navigate("next")}>다음 문단</button>
-          </div>
-          {!data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal) && <p className="text-sm">첫 문단입니다.</p>}
-          {!data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < originOrdinal) && <p className="text-sm">출발 직전 문단입니다.</p>}
-          {navigating && <p role="status">문단을 불러오는 중…</p>}
-          {navigationNotice && <p role="status">{navigationNotice}</p>}
-          <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
-          {returnError && <p role="alert">{returnError}</p>}
-          {returning && <p role="status">복귀 처리 중…</p>}
-          <div className="geulit-return-actions">
-            <button className="geulit-primary" disabled={navigating || returning}
-              onClick={() => void finish("return")}>{returnError ? "복귀 다시 시도" : "읽던 곳으로 복귀"}</button>
-            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning || hasPendingResult}
-              onClick={() => void finish("cancel")}>탐색 취소</button>
-          </div>
-          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
-            attemptId={recovery.attemptId} proof={recovery.proof} />
+        {focused && <>
+          <span className="sr-only" role="status">{focused.previous.ordinal}번째 문단 · 읽던 위치 {originOrdinal}번째 문단</span>
+          {(navigationNotice || returnError) && <p className="context-notice" role="alert">{returnError || navigationNotice}</p>}
+          <button disabled={returning || hasPendingResult || navigating || focused.previous.id === data.paragraphs[0].id}
+            onClick={() => void navigate("previous")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>이전 문단</button>
+          {data.paragraphs.some(p => p.ordinal > focused.previous.ordinal && p.ordinal < originOrdinal) &&
+            <button disabled={returning || hasPendingResult || navigating} onClick={() => void navigate("next")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>다음 문단</button>}
+          <button data-return className="geulit-primary" disabled={navigating || returning}
+            onClick={() => void finish("return")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v7q0 3-3 3H4m5-5-5 5 5 5"/></svg>
+            {returning ? "복귀 중…" : returnError ? "복귀 다시 시도" : "읽던 곳으로 복귀"}</button>
+          <details className="context-options">
+            <summary aria-label="맥락 탐색 옵션">•••</summary>
+            <div>
+              <button disabled={navigating || returning || hasPendingResult}
+                onClick={() => void finish("cancel")}>탐색 취소</button>
+              <AiChoice key={focused.attemptId} data={data} originId={focused.origin.paragraphId}
+                attemptId={focused.attemptId} proof={focused.proof} />
+            </div>
+          </details>
         </>}
         {(recovery.kind === "error" || recovery.kind === "no_previous") &&
-          <button onClick={() => setRecovery(null)}>닫기</button>}
-      </ContextPopup>}
+          <button data-return onClick={() => setRecovery(null)}>닫기</button>}
+      </ContextBar>}
     </div>
   </>;
 
