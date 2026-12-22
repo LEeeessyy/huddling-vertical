@@ -1,9 +1,22 @@
+import Landing from "./landing";
 import Link from "next/link";
 import HomeAccountLinks from "./home-account-links";
 import ImportSwitcher from "./import-switcher";
 import "./geulit-ui.css";
 
-export default function Home() {
+const title = "글잇 | 놓친 문단을 찾고 읽던 곳으로";
+const description = "긴 글을 읽다 흐름을 놓쳤을 때, 필요한 앞 문단을 확인하고 읽던 자리로 돌아오세요.";
+const images = ["https://huddling-vertical.vercel.app/geulit.png"];
+export const metadata = {
+  title, description,
+  openGraph: { title, description, images, locale: "ko_KR" },
+  twitter: { card: "summary_large_image", title, description, images }
+};
+
+export default async function Home({ searchParams }: {
+  searchParams: Promise<{ start?: string }>
+}) {
+  if ((await searchParams).start !== "1") return <Landing />;
   return (
     <main className="geulit-home">
       <div className="geulit-brand-bar">
@@ -22,5 +35,6 @@ export default function Home() {
     </main>
   );
 }
+
 
 
