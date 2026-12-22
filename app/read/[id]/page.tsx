@@ -1,13 +1,24 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
 import AiChoice from "./ai-choice";
+import "../../geulit-ui.css";
 import { ConnectReading, usePositionTracking } from "./account-reading";
 
 type Reading = ImportedReading;
+
+// The reading anchor is relative to the unobscured viewport, not the browser's top edge.
+function readingTop() {
+  const header = document.querySelector(".geulit-reader-header")?.getBoundingClientRect().bottom ?? 0;
+  const tabs = document.querySelector(".geulit-mobile-tabs");
+  const tabBottom = tabs instanceof HTMLElement && tabs.getClientRects().length ? tabs.getBoundingClientRect().bottom : 0;
+  return Math.max(0, header, tabBottom) + 12;
+}
+const compactPanels = () => window.matchMedia("(min-width: 768px) and (max-width: 1279px)").matches;
 
 type State = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: Reading };
 
@@ -37,7 +48,7 @@ function Measurement({ data }: { data: Reading }) {
     }
   }
   const button = "rounded border px-3 py-2 disabled:opacity-50";
-  return <section className="mb-8 space-y-3 rounded border p-4 text-sm" aria-label="선택적 측정 동의">
+  return <section className="geulit-tool-group" aria-label="선택적 측정 동의">
     <h2 className="font-semibold">선택적 행동 측정 (v1)</h2>
     <p>이 읽기 세션에서 가명 ID와 테스트 행동(앞선 맥락 확인, 문단 탐색, 복귀, 선택적 자기보고 및 세션 종료·만료 포함) 및 시각을 기록합니다. 원문, 이메일, 파일명, URL은 기록하지 않으며 로그는 90일 후 삭제됩니다. 동의하지 않아도 읽을 수 있고 언제든 철회할 수 있습니다.</p>
     <p role="status">상태: {{ unselected: "미선택 (측정 안 함)", granted: "동의", declined: "거절", withdrawn: "철회" }[consent]}</p>
@@ -48,6 +59,7 @@ function Measurement({ data }: { data: Reading }) {
       </>}
       <button disabled={busy} className={button} onClick={() => choose("test")}>테스트 행동</button>
     </div>
+    {busy && <p role="status" className="text-sm">측정 설정을 처리하는 중…</p>}
     {notice && <p role="status">{notice}</p>}
   </section>;
 }
@@ -113,7 +125,7 @@ function RecoveryFeedback({ data, target }: { data: Reading; target: FeedbackTar
   </section>;
 }
 
-function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; blocked: boolean; onStart: (origin: Origin) => Promise<void>; onEnd: () => void }) {
+function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading; blocked: boolean; tools: ReactNode; onStart: (origin: Origin) => Promise<void>; onEnd: () => void }) {
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const pending = useRef(false);
   const [navigating, setNavigating] = useState(false);
@@ -125,6 +137,47 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
   const [returnNotice, setReturnNotice] = useState<{ originId: string; message: string } | null>(null);
   const resultPending = useRef<"success" | "fail" | "cancel" | null>(null);
   const [hasPendingResult, setHasPendingResult] = useState(false);
+  const [left, setLeft] = useState(false);
+  const [right, setRight] = useState(false);
+  const [mobile, setMobile] = useState<"document" | "reader" | "tools">("reader");
+  const layoutAnchor = useRef<{ id: string; fraction: number; top: number } | null>(null);
+  function rememberLayout() {
+    const nodes = Array.from(document.querySelectorAll<HTMLParagraphElement>("article p[data-ordinal]"));
+    const line = readingTop();
+    const node = nodes.find(el => el.getBoundingClientRect().bottom > line) ?? nodes.at(-1);
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    layoutAnchor.current = { id: node.id, fraction: Math.max(0, Math.min(1, (line - rect.top) / Math.max(1, rect.height))), top: Math.max(line, rect.top) };
+  }
+  useLayoutEffect(() => {
+    const anchor = layoutAnchor.current;
+    layoutAnchor.current = null;
+    if (!anchor) return;
+    const node = document.getElementById(anchor.id);
+    if (node) {
+      const rect = node.getBoundingClientRect();
+      window.scrollTo({ top: Math.max(0, window.scrollY + rect.top + rect.height * anchor.fraction - anchor.top), behavior: "instant" });
+    }
+  }, [left, right]);
+  function togglePanel(panel: "left" | "right") {
+    rememberLayout();
+    if (panel === "left") {
+      if (!left && compactPanels()) setRight(false);
+      setLeft(v => !v);
+    } else {
+      if (!right && compactPanels()) setLeft(false);
+      setRight(v => !v);
+    }
+  }
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px) and (max-width: 1279px)");
+    const collapse = (event: MediaQueryListEvent) => {
+      if (event.matches && left && right) setLeft(false);
+    };
+    query.addEventListener("change", collapse);
+    return () => query.removeEventListener("change", collapse);
+  }, [left, right]);
+
   async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
     if (blocked || pending.current || recovery?.kind === "previous") return;
     pending.current = true;
@@ -135,9 +188,13 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
     resultPending.current = null;
     setHasPendingResult(false);
     const bounds = element.getBoundingClientRect();
-    const offset = Math.max(0, Math.min(1, -bounds.top / Math.max(bounds.height, 1)));
+    const offset = Math.max(0, Math.min(1, (readingTop() - bounds.top) / Math.max(bounds.height, 1)));
     const origin = { paragraphId: paragraph.id, version: data.document.version, offset };
     setRecovery({ kind: "loading", origin });
+    if (!right || left) rememberLayout();
+    if (compactPanels()) setLeft(false);
+    setRight(true);
+    setMobile("tools");
     try {
       await onStart(origin);
       const response = await fetch("/api/recovery", {
@@ -222,6 +279,7 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
         const validation = await returnAction(active, "attempt");
         const offset = data.tabToken === null ? validation.originOffset : active.origin.offset;
         setHideContext(true);
+        setMobile("reader");
         await nextFrame();
         await nextFrame();
         const element = document.getElementById(`paragraph-${active.origin.paragraphId}`);
@@ -231,14 +289,15 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
           const rect = element.getBoundingClientRect();
           const anchor = window.scrollY + rect.top + rect.height * offset;
           const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-          const target = Math.max(0, Math.min(maxScroll, anchor));
+          const top = readingTop();
+          const target = Math.max(0, Math.min(maxScroll, anchor - top));
           window.scrollTo({ top: target, behavior: "instant" });
           await nextFrame();
           await nextFrame();
           const after = element.getBoundingClientRect();
           const point = after.top + after.height * offset;
           // At the end of a document the target may be clamped to the page edge.
-          restored = Math.abs(window.scrollY - target) <= 3 && point >= -3 && point <= window.innerHeight + 3;
+          restored = Math.abs(window.scrollY - target) <= 3 && point >= top - 3 && point <= window.innerHeight + 3;
           if (restored) element.focus({ preventScroll: true });
         }
         outcome = restored ? "success" : "fail";
@@ -250,10 +309,13 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
       setHasPendingResult(false);
       if (outcome === "fail") {
         setHideContext(false);
+        setRight(true);
+        setMobile("tools");
         setReturnError("읽던 위치를 복원하지 못했습니다. 다시 시도하거나 취소할 수 있습니다.");
       } else {
         setRecovery(null);
         setHideContext(false);
+        setMobile("reader");
         onEnd();
         if (outcome === "success" && typeof result.feedbackProof === "string") {
           setFeedback({ originId: active.origin.paragraphId, version: active.origin.version,
@@ -265,6 +327,8 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
       }
     } catch (error) {
       setHideContext(false);
+      setRight(true);
+      setMobile("tools");
       setReturnError(error instanceof Error ? error.message : "복귀 처리 실패");
     } finally {
       pending.current = false;
@@ -272,11 +336,26 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
     }
   }
 
-  return <article className="space-y-6 text-lg leading-8">
-    {data.paragraphs.map((p, index) => <div key={p.id} className="space-y-2">
+  const originOrdinal = data.paragraphs.find(item => item.id === recovery?.origin.paragraphId)?.ordinal ?? 0;
+  return <>
+    <div className="geulit-mobile-tabs" role="tablist" aria-label="읽기 메뉴">
+      {([["document","문서"],["reader","읽기"],["tools","도구"]] as const).map(([key,label]) =>
+        <button key={key} type="button" role="tab" aria-selected={mobile === key} onClick={() => setMobile(key)}>{label}</button>)}
+    </div>
+    <div className="geulit-reader-grid" data-left={left} data-right={right} data-mobile={mobile}>
+      <aside className="geulit-side geulit-document-side" aria-label="문서">
+        <div className={left ? "geulit-panel" : "geulit-rail"}>
+          <div className="geulit-panel-head">{left && <h2>문서</h2>}<button className="geulit-icon" title={left ? "문서 접기" : "문서 펼치기"} aria-label={left ? "문서 접기" : "문서 펼치기"} aria-expanded={left} onClick={() => togglePanel("left")}>{left ? "‹" : "›"}</button></div>
+          {!left && <button className="geulit-icon geulit-rail-action" aria-label="문서 정보" title="문서 정보" onClick={() => togglePanel("left")}>▤</button>}
+          <div className="geulit-document-content"><h3>{data.document.title}</h3><p className="text-sm">{data.paragraphs.length}개 문단</p><p className="text-sm break-all">읽기 세션: {data.sessionId}</p>{data.accountOwned && <p className="text-sm">계정에 저장된 글 · <a href="/recent" className="underline">최근 글</a></p>}</div>
+        </div>
+      </aside>
+      <div className="geulit-center"><h1>{data.document.title}</h1>
+<article className="geulit-article">
+    {data.paragraphs.map((p, index) => <div key={p.id} className="geulit-paragraph">
       {p.sourcePage && data.paragraphs[index - 1]?.sourcePage !== p.sourcePage && <p className="text-sm opacity-70">PDF {p.sourcePage}페이지</p>}
       <p id={`paragraph-${p.id}`} data-ordinal={p.ordinal} tabIndex={-1}>{p.text}</p>
-      <button className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+      <button className="geulit-context-trigger"
         aria-label={`${p.ordinal}번째 문단 앞선 맥락 확인`}
         disabled={blocked || recovery?.kind === "loading" || recovery?.kind === "previous"}
         onClick={() => {
@@ -285,41 +364,57 @@ function ContextReader({ data, onStart, onEnd, blocked }: { data: Reading; block
         }}>앞선 맥락 확인</button>
       {returnNotice?.originId === p.id && <p role="status" className="text-sm">{returnNotice.message}</p>}
       {feedback?.originId === p.id && <RecoveryFeedback key={feedback.attemptId} data={data} target={feedback} />}
-      {!hideContext && recovery?.origin.paragraphId === p.id && <section className="space-y-3 rounded border p-4 text-base" aria-label="앞선 맥락">
+
+    </div>)}
+  </article>
+      </div>
+      <aside className="geulit-side geulit-tools-side" aria-label="도구">
+        <div className={right ? "geulit-panel" : "geulit-rail"}>
+          <div className="geulit-panel-head">{right && <h2>도구</h2>}<button className="geulit-icon" title={right ? "도구 접기" : "도구 펼치기"} aria-label={right ? "도구 접기" : "도구 펼치기"} aria-expanded={right} onClick={() => togglePanel("right")}>{right ? "›" : "‹"}</button></div>
+          {!right && <button className="geulit-icon geulit-rail-action" aria-label="맥락 확인 도구" title="맥락 확인 도구" onClick={() => togglePanel("right")}>↶</button>}
+          <div className="geulit-tools-content">
+            <h3>앞선 맥락 확인</h3>
+            {!recovery && <p className="text-sm">필요한 문단의 앞선 맥락 확인을 선택하면 이전 원문을 볼 수 있어요.</p>}
+      {!hideContext && recovery && <section className="geulit-context" aria-label="앞선 맥락">
         {recovery.kind === "loading" && <p role="status">앞선 문단을 불러오는 중…</p>}
         {recovery.kind === "no_previous" && <p role="status">첫 문단입니다. 이전 문단이 없습니다.</p>}
         {recovery.kind === "error" && <p role="alert">{recovery.message}</p>}
         {recovery.kind === "previous" && <>
           <h2 className="font-semibold">{recovery.previous.ordinal}번째 문단 원문</h2>
           <p>{recovery.previous.text}</p>
-          <p className="text-sm">최초 복귀 위치: {p.ordinal}번째 문단</p>
+          <p className="text-sm">최초 복귀 위치: {originOrdinal}번째 문단</p>
           <div className="flex flex-wrap gap-2">
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
               disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal)}
               onClick={() => void navigate("previous")}>이전 문단</button>
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50"
-              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < p.ordinal)}
+              disabled={returning || hasPendingResult || navigating || !data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < originOrdinal)}
               onClick={() => void navigate("next")}>다음 문단</button>
           </div>
           {!data.paragraphs.some(item => item.ordinal < recovery.previous.ordinal) && <p className="text-sm">첫 문단입니다.</p>}
-          {!data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < p.ordinal) && <p className="text-sm">출발 직전 문단입니다.</p>}
+          {!data.paragraphs.some(item => item.ordinal > recovery.previous.ordinal && item.ordinal < originOrdinal) && <p className="text-sm">출발 직전 문단입니다.</p>}
           {navigating && <p role="status">문단을 불러오는 중…</p>}
-          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
-            attemptId={recovery.attemptId} proof={recovery.proof} />
           {navigationNotice && <p role="status">{navigationNotice}</p>}
           <p className="text-xs opacity-70" role="status">회복 시작 이벤트: {recovery.recorded ? "저장됨" : "저장 안 됨"}</p>
           {returnError && <p role="alert">{returnError}</p>}
           {returning && <p role="status">복귀 처리 중…</p>}
-          <div className="flex flex-wrap gap-2">
-            <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning}
+          <div className="geulit-return-actions">
+            <button className="geulit-primary" disabled={navigating || returning}
               onClick={() => void finish("return")}>{returnError ? "복귀 다시 시도" : "읽던 곳으로 복귀"}</button>
             <button className="rounded border px-3 py-2 text-sm disabled:opacity-50" disabled={navigating || returning || hasPendingResult}
               onClick={() => void finish("cancel")}>탐색 취소</button>
           </div>
+          <AiChoice key={recovery.attemptId} data={data} originId={recovery.origin.paragraphId}
+            attemptId={recovery.attemptId} proof={recovery.proof} />
         </>}
       </section>}
-    </div>)}
-  </article>;
+            {tools}
+          </div>
+        </div>
+      </aside>
+    </div>
+  </>;
+
 }
 
 async function sessionAction(data: Reading, action: "touch" | "check" | "end", signal?: AbortSignal) {
@@ -413,13 +508,13 @@ function ActiveReading({ data, onConnected }: { data: Reading; onConnected: () =
     }
   }
 
-  if (closed) return <section className="space-y-4">
+  if (closed) return <section className="geulit-state">
     <p role="status">읽기 세션이 만료되었거나 종료되었습니다. 이전 글과 위치를 다시 불러오지 않습니다.</p>
     <button className="rounded border px-4 py-2" onClick={() => window.location.replace("/")}>홈으로 이동</button>
   </section>;
 
   return <>
-    <div className="reader-toolbar sticky top-0 z-10">
+    <div className="geulit-reader-header"><strong>글잇</strong>
       <button className="rounded border px-4 py-2 disabled:opacity-50" disabled={ending || connecting} onClick={() => void end()}>
         {ending ? "종료 처리 중…" : "읽기 종료"}
       </button>
@@ -428,13 +523,12 @@ function ActiveReading({ data, onConnected }: { data: Reading; onConnected: () =
         <button className="rounded border px-3 py-1" onClick={() => window.location.replace("/")}>홈으로 이동 (종료 확인 없이)</button>
       </div>}
     </div>
-    <h1 className="mb-3">{data.document.title}</h1>
-    <p className="mb-8 break-all text-xs opacity-70">읽기 세션: {data.sessionId}</p>
-    <ConnectReading data={data} blocked={exploring || ending} onConnected={onConnected} onBusy={connectionBusy} />
-    {data.accountOwned && <p className="text-sm">계정에 저장된 글 · <a href="/recent" className="underline">최근 글</a></p>}
-    {tracking.notice && <p role="status" className="text-sm">{tracking.notice}</p>}
-    <Measurement key={data.sessionId} data={data} />
-    <ContextReader key={data.sessionId} data={data} onStart={pausePosition} onEnd={resumePosition} blocked={connecting || ending} />
+    <ContextReader key={data.sessionId} data={data} onStart={pausePosition} onEnd={resumePosition} blocked={connecting || ending}
+      tools={<>
+        <ConnectReading data={data} blocked={exploring || ending} onConnected={onConnected} onBusy={connectionBusy} />
+        {tracking.notice && <p role="status" className="text-sm">{tracking.notice}</p>}
+        <Measurement key={data.sessionId} data={data} />
+      </>} />
   </>;
 }
 
@@ -472,14 +566,19 @@ function Reader({ id }: { id: string }) {
   }, [id, attempt]);
 
   return (
-    <main className="reader-page mx-auto w-full max-w-2xl px-6 py-10">
-      {state.kind === "loading" && <p role="status">원문을 불러오는 중…</p>}
-      {state.kind === "error" && <div role="alert">
-        <p>{state.message}</p>
-        <button className="mt-4 rounded border px-4 py-2" onClick={() => {
-          setState({ kind: "loading" });
-          setAttempt(n => n + 1);
-        }}>다시 시도</button>
+    <main className="geulit-reader">
+      {state.kind === "loading" && <div className="geulit-state"><h1>글잇</h1><p role="status">원문을 불러오는 중…</p></div>}
+      {state.kind === "error" && <div className="geulit-state">
+        <h1>글잇</h1>
+        <h2>글을 열 수 없어요</h2>
+        <p role="alert">{state.message}</p>
+        <div className="geulit-state-actions">
+          <Link className="geulit-action geulit-action-primary" href="/">홈으로 이동</Link>
+          <button onClick={() => {
+            setState({ kind: "loading" });
+            setAttempt(n => n + 1);
+          }}>다시 시도</button>
+        </div>
       </div>}
       {state.kind === "ready" && <ActiveReading key={state.data.sessionId} data={state.data} onConnected={() =>
         setState(previous => previous.kind === "ready" ? { kind:"ready", data:{...previous.data, tabToken:null,accountOwned:true,resumePosition:null} } : previous)} />}
@@ -493,6 +592,7 @@ function RouteReader() {
 }
 
 export default function ReadPage() {
-  return <Suspense fallback={<main className="p-6"><p role="status">원문을 불러오는 중…</p></main>}><RouteReader /></Suspense>;
+  return <Suspense fallback={<main className="geulit-reader"><div className="geulit-state"><h1>글잇</h1><p role="status">원문을 불러오는 중…</p></div></main>}><RouteReader /></Suspense>;
 }
+
 
