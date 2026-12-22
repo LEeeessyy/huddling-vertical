@@ -152,3 +152,32 @@
 .geulit-management-field input { width:100%; min-height:44px; padding:12px; border:1px solid var(--g-line); border-radius:8px; background:var(--g-surface); color:var(--g-text); font:inherit; }
 
 .geulit-fallback-content { margin-block:auto; }
+
+/* Reading focus and local annotations */
+.geulit-article { position:relative; padding-right:56px; }
+.geulit-paragraph p[data-ordinal] { position:relative; }
+.geulit-paragraph p[data-ordinal]::before { content:""; position:absolute; inset:2px auto 2px -14px; width:3px; border-radius:4px; background:#76889d; opacity:0; transition:opacity .22s; }
+.geulit-paragraph p.is-current::before { opacity:1; }
+.geulit-article mark { color:inherit; cursor:pointer; border-radius:3px; }
+.geulit-reader .geulit-context-trigger { position:absolute; top:0; right:0; width:44px; height:44px; padding:0; display:grid; place-items:center; background:white; border-radius:50%; color:var(--g-text); box-shadow:var(--g-panel-shadow); text-decoration:none; transition:transform .22s ease-out; }
+.geulit-context-trigger span { display:none; position:absolute; right:48px; white-space:nowrap; background:var(--g-primary); color:white; padding:4px 10px; border-radius:8px; }
+.geulit-context-trigger:is(:hover,:focus-visible) span { display:block; }
+body:has(dialog.geulit-context[open]) { overflow:hidden; }
+dialog.geulit-context { position:fixed; inset:auto; margin:0; padding:0; border:none; border-radius:16px; width:min(420px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); color:inherit; background:white; box-shadow:0 12px 56px #25283029; overflow:auto; }
+dialog.geulit-context::backdrop { background:#25283012; }
+dialog.geulit-context>div { padding:20px; display:flex; flex-direction:column; gap:12px; }
+.geulit-tools-content label { font-weight:600; font-size:18px; padding-top:20px; border-top:1px solid var(--g-line); margin-top:8px; }
+.geulit-tools-content textarea { resize:vertical; width:100%; background:var(--g-canvas); border:1px solid var(--g-line); border-radius:10px; padding:12px; line-height:1.65; }
+.ink-menu,.ink-colors { display:flex; gap:6px; align-items:center; }
+.ink-menu,.ink-error { position:fixed; z-index:30; transform:translateX(-50%); background:white; padding:8px; border-radius:14px; box-shadow:var(--g-panel-shadow); }
+.ink-error { left:50%; bottom:12px; }
+.geulit-reader .ink-menu button { font-size:14px; padding:0 6px; white-space:nowrap; }
+.geulit-reader .ink-colors button { border-radius:50%; padding:0; min-height:34px; width:34px; height:34px; font-weight:bold; }
+.geulit-reader .ink-colors button[aria-pressed=true] { outline:1px solid var(--g-muted); outline-offset:2px; }
+@media(max-width:767px) {
+ .geulit-article { padding-right:36px; }
+ .geulit-reader .geulit-context-trigger { right:-16px; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .geulit-reader .geulit-context-trigger,.geulit-paragraph p[data-ordinal]::before { transition:none; }
+}
