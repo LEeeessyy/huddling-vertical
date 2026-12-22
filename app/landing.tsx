@@ -9,10 +9,12 @@ const story = [
   ["처음에는, 무엇을 알고 싶어서 이 글을 읽기 시작했더라?"]
 ];
 
+const articleUrl = "https://www.joongang.co.kr/article/25389953";
+const articleTitle = "AI 리더블, 읽힘의 기술";
 const previewParagraphs = [
-  "우리는 더 많은 것을 알고 싶어서 글을 읽습니다. 새로운 관점을 얻고, 몰랐던 것을 배우기 위해서요.",
-  "그런데 어느 순간, 눈은 글자를 따라가고 있지만 생각은 다른 곳에 머물러 있습니다.",
-  "분명 읽고 있었는데 내용이 떠오르지 않습니다. 처음에는 무엇을 알고 싶어서 이 글을 읽기 시작했더라?"
+  ["AI가 읽기 쉽게 정보를 정리하면", " 무엇이 달라질까?"],
+  ["사람의 말에는 ", "미처 표현하지 못한 의도가 숨어 있다."],
+  ["그래서 AI에게도 ", "판단을 잠시 미루고 맥락을 살피는 태도가 필요하다."]
 ];
 
 const steps = [
@@ -70,7 +72,7 @@ function Phone({step}:{step:number}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(()=>{
     const phone = ref.current!;
-    const observer = new IntersectionObserver(([item])=>phone.classList.toggle("playing",item.isIntersecting));
+    const observer = new IntersectionObserver(([item])=>phone.classList.toggle("playing",item.isIntersecting && item.intersectionRatio >= .15), { threshold: [0, .15] });
     observer.observe(phone);
     return ()=>observer.disconnect();
   },[]);
@@ -79,21 +81,26 @@ function Phone({step}:{step:number}) {
       <div className="gl-screen">
         <div className="gl-status">9:41 <i/> ▴ ▰</div>
         <strong>글잇</strong>
-        <div className="gl-import">
+        {step === 0 && <div className="gl-import">
           <strong>읽을 글 가져오기</strong>
-          <div className="gl-tabs"><span>URL로 가져오기</span><b>파일 가져오기</b></div>
-          <p>PDF　　DOCX　　TXT</p>
-          <div className="gl-input">읽는 이유.pdf</div>
-          <div className="gl-submit">읽기 시작하기</div>
-        </div>
+          <div className="gl-tabs"><b>URL로 가져오기</b><span>파일 가져오기</span></div>
+          <p>글 주소</p>
+          <div className="gl-input"><span>{articleUrl}</span></div>
+          <div className="gl-submit gl-tap">가져오기</div>
+        </div>}
         <div className="gl-read">
           <div className="gl-tabs"><span>문서</span><b>읽기</b><span>도구</span></div>
+          <div className="gl-source">중앙일보 · 이향은 · 요약 예시</div>
+          <strong>{articleTitle}</strong>
           <div className="gl-window"><div className="gl-scroll">
-            <strong>읽는 이유</strong>
-            {previewParagraphs.map((paragraph,i)=><div className="gl-par" key={i}>
-              <p>{paragraph}</p>
-              <small>{i===0 && step>0 ? "읽던 곳으로 복귀" : "앞선 맥락 확인"}</small>
-            </div>)}
+            {previewParagraphs.map(([lead, focus], i) => (
+              <div className="gl-par" key={i}>
+                <p>{lead}<span>{focus}</span></p>
+                {i > 0 && <small className={step > 0 && i === 3-step ? "gl-tap" : undefined}>
+                  {i===1 ? "읽던 곳으로 복귀" : "앞선 맥락 확인"}
+                </small>}
+              </div>
+            ))}
           </div></div>
         </div>
       </div>

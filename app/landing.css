@@ -47,23 +47,51 @@
 .gl-tabs b,.gl-input{border:1px solid #e5e7eb;background:white;border-radius:8px}
 .gl-input,.gl-submit,.gl-par small{margin-top:16px;padding:12px}
 .gl-submit,.gl-par small{display:block;text-align:center;background:#252830;color:white;border-radius:8px;font-size:16px;font-weight:600}
-.gl-window{height:460px;overflow:hidden}
+.gl-input{font-size:14px;min-height:48px;overflow-wrap:anywhere}
+.gl-read .gl-tabs{margin-bottom:12px}
+.gl-source{font-size:14px;color:#6b7280;margin-bottom:4px}
+.gl-read strong{font-size:20px;margin-bottom:12px}
+.gl-window{height:224px;overflow:hidden}
 .gl-par{height:224px;font-size:19px;line-height:1.8}
-.gl-par small{background:#f0f1f2;color:#374151}
-.gl-read,.gl-import,.gl-scroll,.gl-submit,.gl-par p{animation-duration:5s;animation-iteration-count:infinite;animation-fill-mode:both;animation-play-state:paused}
-.gl-read{animation-name:reveal}
-.gl-import{animation-name:hideForm}
-.gl-submit{animation-name:press}
-.demo1 .gl-scroll{animation-name:back}
-.demo2 .gl-scroll{animation-name:returnToText}
-.demo1 .gl-par:first-of-type p,.demo2 .gl-par:last-of-type p{animation-name:selectLine}
-.gl-crop.playing *{animation-play-state:running}
-@keyframes press{16%,26%{transform:none}21%{transform:scale(.96)}}
-@keyframes reveal{0%,25%,97%,100%{opacity:0;transform:translateY(12px)}28%,94%{opacity:1;transform:none}}
-@keyframes hideForm{0%,22%,100%{opacity:1}25%,97%{opacity:0}}
-@keyframes back{0%,36%,100%{transform:none}42%,55%{transform:translateY(-504px)}61%,71%{transform:translateY(-280px)}77%,94%{transform:none}}
-@keyframes returnToText{0%,36%,100%{transform:none}42%,50%,78%,94%{transform:translateY(-504px)}56%,72%{transform:none}}
-@keyframes selectLine{0%,77%,100%{background:transparent}83%,94%{background:#e5e7eb}}
+.gl-par small{background:#f0f1f2;color:#374151;line-height:1.4}
+.gl-tap{position:relative}
+.gl-tap:after{content:"";position:absolute;inset:50% auto auto 68%;width:36px;height:36px;border-radius:50%;background:#6b7280;opacity:0;translate:-50% -50%}
+.gl-par span{background:linear-gradient(#e5e7eb,#e5e7eb) left bottom / 0% 45% no-repeat;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.demo0 .gl-read,.gl-input span{opacity:0}
+.demo1 .gl-scroll{transform:translateY(-448px)}
+.demo2 .gl-scroll{transform:translateY(-224px)}
+
+/* Removing playing also resets each loop to its first frame. */
+.gl-crop.playing :is(.gl-read,.gl-import,.gl-input span,.gl-scroll,.gl-tap,.gl-par span),
+.gl-crop.playing .gl-tap:after{
+  animation-duration:5.6s;animation-iteration-count:infinite;animation-fill-mode:both
+}
+.demo0.playing .gl-input span{animation-name:glPaste}
+.demo0.playing .gl-read{animation-name:glRead}
+.demo0.playing .gl-import{animation-name:glForm}
+.playing .gl-tap{animation-name:glPress}
+.playing .gl-tap:after{animation-name:glTouch}
+.demo1.playing .gl-scroll{animation-name:glContext}
+.demo2.playing .gl-scroll{animation-name:glResume}
+.demo1.playing .gl-par:nth-child(2) span,.demo2.playing .gl-par:last-child span{animation-name:glMark}
+.demo2.playing .gl-par:nth-child(2) span{animation-name:glPrevious}
+@keyframes glPaste{0%,12%,100%{opacity:0}18%,94%{opacity:1}}
+@keyframes glPress{0%,27%,33%,100%{transform:none}30%{transform:scale(.96)}}
+@keyframes glTouch{0%,25%,100%{opacity:0;scale:.5}29%{opacity:.38;scale:1}35%{opacity:0;scale:1.5}}
+@keyframes glRead{0%,37%,97%,100%{opacity:0;translate:0 12px}43%,94%{opacity:1;translate:none}}
+@keyframes glForm{0%,34%,100%{opacity:1}37%,97%{opacity:0}}
+@keyframes glContext{0%,35%,100%{transform:translateY(-448px)}41%,94%{transform:translateY(-224px)}}
+@keyframes glResume{0%,35%,100%{transform:translateY(-224px)}41%,94%{transform:translateY(-448px)}}
+@keyframes glMark{0%,43%,100%{background-size:0% 45%}49%,94%{background-size:100% 45%}}
+@keyframes glPrevious{0%,32%,100%{background-size:100% 45%}38%,94%{background-size:0% 45%}}
+@container(max-width:285px){
+  .gl-screen{padding-inline:16px}
+  .gl-read,.gl-import{inset:96px 16px auto}
+  .gl-par{font-size:16px;line-height:1.5}
+  .gl-read strong{font-size:18px}
+  .gl-tabs{font-size:14px;margin-bottom:8px}
+  .gl-par small,.gl-submit,.gl-input{margin-top:8px;padding:8px}
+}
 @media(max-width:720px){
 .gl-hero,.gl-row{flex-direction:column;text-align:center;justify-content:center}
 .gl-hero svg{width:min(72%,280px)}
@@ -83,8 +111,10 @@
 .gl-stick{position:static;height:auto;gap:32px}
 .gl article,.gl article span,.gl-stick h2{position:static;opacity:1!important;filter:none!important;transform:none!important;background:none}
 .gl-stick:before,.gl-import{display:none}
-.demo2 .gl-scroll{transform:translateY(-504px)}
-.demo1 .gl-par:first-of-type p,.demo2 .gl-par:last-of-type p{background:#e5e7eb}
+.demo0 .gl-read{opacity:1}
+.demo1 .gl-scroll{transform:translateY(-224px)}
+.demo2 .gl-scroll{transform:translateY(-448px)}
+.demo1 .gl-par:nth-child(2) span,.demo2 .gl-par:last-child span{background-size:100% 45%}
 }
 
 @keyframes gl-enter{
