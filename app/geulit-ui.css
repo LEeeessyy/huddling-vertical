@@ -160,7 +160,13 @@
 .geulit-paragraph p.is-current::before { opacity:1; }
 .geulit-article mark { color:inherit; cursor:pointer; border-radius:3px; }
 .geulit-reader .geulit-context-trigger { position:absolute; top:0; right:0; width:44px; height:44px; padding:0; display:grid; place-items:center; background:white; border-radius:50%; color:var(--g-text); box-shadow:var(--g-panel-shadow); text-decoration:none; transition:transform .22s ease-out; }
-.geulit-context-trigger span { display:none; position:absolute; right:48px; white-space:nowrap; background:var(--g-primary); color:white; padding:4px 10px; border-radius:8px; }
+.geulit-context-trigger span {
+  display:none; position:absolute; top:calc(100% + 6px); inset-inline:0;
+  padding:6px 0; background:var(--g-primary); color:white; border-radius:8px;
+  font-size:14px; line-height:18px; text-align:center; white-space:normal;
+  word-break:keep-all; text-wrap:balance; pointer-events:none;
+}
+.geulit-context-trigger[data-label-above] span { top:auto; bottom:calc(100% + 6px); }
 .geulit-context-trigger:is(:hover,:focus-visible) span { display:block; }
 body:has(dialog.geulit-context[open]) { overflow:hidden; }
 dialog.geulit-context { position:fixed; inset:auto; margin:0; padding:0; border:none; border-radius:16px; width:min(420px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); color:inherit; background:white; box-shadow:0 12px 56px #25283029; overflow:auto; }

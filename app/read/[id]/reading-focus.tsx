@@ -42,9 +42,8 @@ export function ReadingFocus({
       }
       const p = paragraphs[index];
       const rect = p.getBoundingClientRect();
-      const y =
-        Math.max(rect.top, Math.min(line - 22, rect.bottom - 44)) -
-        article.getBoundingClientRect().top;
+      const buttonTop = Math.max(rect.top, Math.min(line - 22, rect.bottom - 44));
+      const y = buttonTop - article.getBoundingClientRect().top;
       if (index !== current) {
         paragraphs[current]?.classList.remove("is-current");
         p.classList.add("is-current");
@@ -57,6 +56,9 @@ export function ReadingFocus({
         );
       }
       button.style.transform = "translateY(" + y + "px)";
+      // Keep the three-line label inside the gutter even near the viewport edge.
+      const buttonBottom = buttonTop + 44;
+      button.toggleAttribute("data-label-above", innerHeight - buttonBottom < 72);
     }
     function schedule() {
       if (!frame)
