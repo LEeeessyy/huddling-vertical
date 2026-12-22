@@ -49,9 +49,12 @@ function Story() {
     return ()=>{observer.disconnect(); cancelAnimationFrame(frame); window.removeEventListener("scroll",schedule);};
   },[]);
   return <section ref={ref} className="gl-story">
+    <div id="intro-end" />
     <div className="gl-stick">
+      <header><h1>글잇</h1><a className="gl-skip" href="#intro-end">건너뛰기 ↓</a><a className="gl-more" href="#features">기능 소개 ↓</a></header>
       <article>{story.map(group=><p key={group[0]}>{group.map(line=><span key={line}>{line} </span>)}</p>)}</article>
-      <h2>세 문단만 지나도,<br/>첫 문단이 사라진다</h2>
+      <div className="gl-down">스크롤하며 읽어 보세요　↓</div>
+      <Hero/>
     </div>
   </section>;
 }
@@ -91,11 +94,8 @@ function Phone({step}:{step:number}) {
   </div>;
 }
 
-function Start(){return <a className="gl-start" href="/?start=1">시작하기 <span aria-hidden="true">→</span></a>}
-
-export default function Landing(){
-  return <main className="gl" lang="ko">
-    <header><h1>글잇</h1><a href="#features">기능 소개 ↓</a></header>
+function Hero(){
+  return (
     <section className="gl-hero">
       <div>
         <p>긴 글을 읽다 자꾸 앞쪽으로 돌아가는 분께</p>
@@ -114,8 +114,14 @@ export default function Landing(){
         <path d="M292 72l49-15m-46 26 31-10M242 52l-10-18m23 14-1-26m-29 46-17-6"/>
       </svg>
     </section>
-    <a className="gl-down" href="#experience">짧은 글로 체험하기　↓</a>
-    <div id="experience"><Story/></div>
+  );
+}
+
+function Start(){return <a className="gl-start" href="/?start=1">시작하기 <span aria-hidden="true">→</span></a>}
+
+export default function Landing(){
+  return <main className="gl" lang="ko">
+    <Story/>
     <div id="features">{steps.map(([label,title,a,b],i)=><section className="gl-row" key={title}>
       <div><p>{label}</p><h2>{title}</h2><p>{a}<br/>{b}</p></div>
       <Phone step={i}/>
