@@ -16,7 +16,7 @@ export default function DocxImportForm() {
     const form = new FormData(event.currentTarget);
     const file = form.get("file");
     if (!(file instanceof File) || !file.size || file.size > MAX_DOCX_BYTES || !/\.docx$/i.test(file.name)) {
-      setError("4MB 이하의 DOCX 파일을 선택해주세요."); return;
+      setError(!(file instanceof File) || !file.name ? "DOCX 파일을 선택해 주세요." : !file.size ? "빈 DOCX 파일입니다. 읽을 내용이 있는 파일을 선택해 주세요." : file.size > MAX_DOCX_BYTES ? "DOCX 파일이 4MB를 초과합니다. 더 작은 파일을 선택해 주세요." : "DOCX 형식의 파일을 선택해 주세요."); return;
     }
     setBusy(true);
     try {

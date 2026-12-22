@@ -41,7 +41,7 @@ export default function UrlImportForm() {
         signal: AbortSignal.timeout(30000),
       }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "가져오기에 실패했습니다.");
+      setError(err instanceof Error ? (err.message === "사설 주소는 가져올 수 없습니다." ? "주소를 확인할 수 없거나 접근이 제한된 주소입니다. 공개 글의 URL을 확인해 주세요." : err.message) : "가져오기에 실패했습니다.");
       setShowPaste(true);
       pending.current = false;
       setBusy(null);
