@@ -53,7 +53,7 @@ export function ReadingFocus({
         paragraphs[current]?.classList.remove("is-current");
         p.classList.add("is-current");
         current = index;
-        button.hidden = index === 0;
+        button.hidden = p.parentElement?.dataset.hasContext !== "true";
         button.dataset.index = String(index);
         button.setAttribute(
           "aria-label",

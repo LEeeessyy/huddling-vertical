@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { buildContextIndex } from "@/lib/context-navigation";
 import { consumeReading, type ImportedReading } from "@/lib/reading-transfer";
 
 import { ReadingFocus, ContextBar, restoreScroll } from "./reading-focus";
@@ -134,6 +135,8 @@ function ReturnNotice({ data, target, cancelled }: { data: Reading; target: Feed
 }
 
 function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading; blocked: boolean; tools: ReactNode; onStart: (origin: Origin) => Promise<void>; onEnd: () => void }) {
+  const context = useMemo(() => buildContextIndex(data.paragraphs, data.document.title),
+    [data.paragraphs, data.document.title]);
   const ink = useAnnotations(`geulit:ink:${data.document.id}:${data.document.version}`);
   const originTop = useRef(0);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -189,7 +192,8 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
   }, [left, right]);
 
   async function start(paragraph: Paragraph, element: HTMLParagraphElement) {
-    if (blocked || pending.current || recovery?.kind === "previous") return;
+    const previous = context.before.get(paragraph.id);
+    if (!previous || blocked || pending.current || recovery?.kind === "previous") return;
     pending.current = true;
     setNavigationNotice("");
     setReturnError("");
@@ -214,7 +218,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
       if (!response.ok) throw new Error(result.error);
       if (result.kind === "no_previous") { setRecovery({ kind: "no_previous", origin }); onEnd(); }
       else if (result.kind === "previous") setRecovery({
-        kind: "previous", origin, previous: result.previous, attemptId: result.attemptId, proof: result.proof, recorded: result.recorded,
+        kind: "previous", origin, previous, attemptId: result.attemptId, proof: result.proof, recorded: result.recorded,
       });
       else throw new Error("맥락 확인 결과를 처리하지 못했습니다.");
     } catch (error) {
@@ -227,6 +231,8 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
 
   async function navigate(direction: "previous" | "next") {
     if (pending.current || recovery?.kind !== "previous" || resultPending.current) return;
+    const destination = direction === "previous" ? earlier : later;
+    if (!destination) return;
     pending.current = true;
     setNavigating(true);
     setNavigationNotice("");
@@ -243,9 +249,10 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
       if (result.kind === "boundary") {
         setNavigationNotice("더 이동할 수 없습니다.");
       } else if (result.kind === "paragraph") {
-        // Only the viewed paragraph changes. Never replace the original position.
+        // One authorized action per click. Skip intervening labels locally in
+        // the same document version without recording extra navigation events.
         setRecovery(current => current?.kind === "previous" && current.attemptId === recovery.attemptId
-          ? { ...current, previous: result.paragraph } : current);
+          ? { ...current, previous: destination } : current);
 
       } else throw new Error("탐색 결과를 처리하지 못했습니다.");
     } catch (error) {
@@ -339,6 +346,8 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
 
   const focused = !hideContext && recovery?.kind === "previous" ? recovery : null;
   const originOrdinal = data.paragraphs.find(item => item.id === recovery?.origin.paragraphId)?.ordinal ?? 0;
+  const earlier = focused && context.adjacent(focused.previous, "previous", originOrdinal);
+  const later = focused && context.adjacent(focused.previous, "next", originOrdinal);
   return <>
     <div className="geulit-mobile-tabs" inert={!!recovery && !hideContext && mobile === "reader"} role="tablist" aria-label="읽기 메뉴">
       {([["document","문서"],["reader","읽기"],["tools","도구"]] as const).map(([key,label]) =>
@@ -355,6 +364,7 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
       <div className="geulit-center" data-exploring={!!focused} data-restoring={hideContext}><h1>{data.document.title}</h1>
 <article className="geulit-article">
     {data.paragraphs.map((p, index) => <div key={p.id} className="geulit-paragraph"
+      data-has-context={context.before.has(p.id)}
       data-context={focused?.previous.id === p.id ? "focused" : focused?.origin.paragraphId === p.id ? "origin" : undefined}>
       {p.sourcePage && data.paragraphs[index - 1]?.sourcePage !== p.sourcePage && <p className="text-sm opacity-70">PDF {p.sourcePage}페이지</p>}
       {focused?.origin.paragraphId === p.id && <span className="context-origin">읽던 위치</span>}
@@ -382,14 +392,16 @@ function ContextReader({ data, onStart, onEnd, blocked, tools }: { data: Reading
         {recovery.kind === "no_previous" && <p role="status">이전 문단이 없습니다.</p>}
         {recovery.kind === "error" && <p role="alert">{recovery.message}</p>}
         {focused && <>
-          <span className="sr-only" role="status">{focused.previous.ordinal}번째 문단 · 읽던 위치 {originOrdinal}번째 문단</span>
+          <span className="context-distance" role="status" aria-atomic="true">
+            읽던 곳에서 <strong>{originOrdinal - focused.previous.ordinal}문단 전</strong>
+            <span className="sr-only"> · 현재 {focused.previous.ordinal}번째 문단, 읽던 위치 {originOrdinal}번째 문단</span>
+          </span>
           {(navigationNotice || returnError) && <p className="context-notice" role="alert">{returnError || navigationNotice}</p>}
-          <button disabled={returning || hasPendingResult || navigating || focused.previous.id === data.paragraphs[0].id}
+          <button disabled={returning || hasPendingResult || navigating || !earlier}
             onClick={() => void navigate("previous")}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>이전 문단</button>
-          {data.paragraphs.some(p => p.ordinal > focused.previous.ordinal && p.ordinal < originOrdinal) &&
-            <button disabled={returning || hasPendingResult || navigating} onClick={() => void navigate("next")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>다음 문단</button>}
+          <button disabled={returning || hasPendingResult || navigating || !later} onClick={() => void navigate("next")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>다음 문단</button>
           <button data-return className="geulit-primary" disabled={navigating || returning}
             onClick={() => void finish("return")}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v7q0 3-3 3H4m5-5-5 5 5 5"/></svg>

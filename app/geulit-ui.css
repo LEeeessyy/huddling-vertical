@@ -265,3 +265,25 @@
   .return-notice:has(button)>span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .return-notice section { left:calc(50% + 20px); }
 }
+
+/* Count original paragraph positions, including any skipped metadata. */
+.context-distance {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  width:100px; font-size:13px; line-height:1.35; color:var(--g-muted);
+  font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.context-distance strong { font-size:15px; color:var(--g-text); }
+.geulit-reader .context-bar [data-return] { width:158px; }
+@media(max-width:880px) {
+  .geulit-reader .context-bar>button { padding-inline:8px; }
+  .context-bar svg { display:none; }
+  .geulit-reader .context-bar [data-return] { width:130px; }
+}
+@media(max-width:767px) {
+  .context-distance { position:absolute; top:-56px; left:calc(50% - 20px); transform:translateX(-50%); height:44px; }
+  .geulit-reader .context-bar [data-return] { width:116px; }
+}
+@media(max-width:360px) {
+  .geulit-reader .context-bar>button { padding-inline:4px; }
+  .geulit-reader .context-bar [data-return] { width:102px; }
+}
