@@ -12,7 +12,7 @@ const story = [
 const articleUrl = "https://www.joongang.co.kr/article/25389953";
 const articleTitle = "AI 리더블, 읽힘의 기술";
 const previewParagraphs = [
-  ["AI가 읽기 쉽게 정보를 정리하면", " 무엇이 달라질까?"],
+  ["AI가 읽기 쉽게 정보를 정리하면 무엇이 달라질까? ", "어떤 정보가 빠지느냐에 따라 우리의 선택도 달라진다."],
   ["사람의 말에는 ", "미처 표현하지 못한 의도가 숨어 있다."],
   ["그래서 AI에게도 ", "판단을 잠시 미루고 맥락을 살피는 태도가 필요하다."]
 ];

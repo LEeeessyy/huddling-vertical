@@ -6,7 +6,7 @@
 .gl header,.gl-hero,.gl-row{width:min(920px,100% - 48px);margin:auto;display:flex;justify-content:space-between;align-items:center;gap:32px}
 .gl header{height:88px}
 .gl h1,.gl h2{font-size:28px;font-weight:700;line-height:1.3}
-.gl header a,.gl .gl-down,.gl-row p:first-child,.gl-hero p:first-child{color:#6b7280;font-size:14px}
+.gl header a,.gl .gl-down,.gl-row > div:first-child > p:first-child,.gl-hero p:first-child{color:#6b7280;font-size:14px}
 .gl-hero{flex-direction:column;justify-content:center;text-align:center;visibility:hidden}
 .gl-hero svg{max-width: min(280px,36svh)}
 .gl-stick header{position:absolute;top:0;z-index:1}
@@ -51,7 +51,7 @@
 .gl-read .gl-tabs{margin-bottom:12px}
 .gl-source{font-size:14px;color:#6b7280;margin-bottom:4px}
 .gl-read strong{font-size:20px;margin-bottom:12px}
-.gl-window{height:224px;overflow:hidden}
+.gl-window{height:224px;overflow:hidden;text-align:left}
 .gl-par{height:224px;font-size:19px;line-height:1.8}
 .gl-par small{background:#f0f1f2;color:#374151;line-height:1.4}
 .gl-tap{position:relative}
