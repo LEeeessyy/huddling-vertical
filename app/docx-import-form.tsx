@@ -1,12 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { stageReading, type ImportedReading } from "@/lib/reading-transfer";
+import type { ImportProps, ImportedReading } from "@/lib/reading-transfer";
 import { MAX_DOCX_BYTES } from "@/lib/docx-limits";
 
-export default function DocxImportForm() {
-  const router = useRouter();
+export default function DocxImportForm({ onRead }: ImportProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -24,8 +22,7 @@ export default function DocxImportForm() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       const reading = result as ImportedReading;
-      stageReading(reading);
-      router.push("/read/" + encodeURIComponent(reading.document.id));
+      onRead(reading);
     } catch (error) {
       setError(error instanceof Error ? error.message : "DOCX 가져오기에 실패했습니다.");
       setBusy(false);

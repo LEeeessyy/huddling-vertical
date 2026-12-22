@@ -1,12 +1,10 @@
 "use client";
 
 import { useState, useRef, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { stageReading, type ImportedReading } from "@/lib/reading-transfer";
+import type { ImportProps, ImportedReading } from "@/lib/reading-transfer";
 import { createPastedTextForm } from "@/lib/paste-import";
 
-export default function UrlImportForm() {
-  const router = useRouter();
+export default function UrlImportForm({ onRead }: ImportProps) {
   const [busy, setBusy] = useState<"url" | "paste" | null>(null);
   const pending = useRef(false);
   const [error, setError] = useState("");
@@ -22,8 +20,7 @@ export default function UrlImportForm() {
     if (!reading.document?.id || !Array.isArray(reading.paragraphs)) {
       throw new Error("읽기 정보를 받지 못했습니다. 다시 시도해주세요.");
     }
-    stageReading(reading);
-    router.push("/read/" + encodeURIComponent(reading.document.id));
+    onRead(reading);
   }
 
   async function submitUrl(event: FormEvent<HTMLFormElement>) {

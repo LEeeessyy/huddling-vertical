@@ -115,7 +115,11 @@ const blockTags = new Set(['p','h1','h2','h3','h4','h5','h6','li','blockquote','
 const proseTags = new Set(['p','h2','h3','h4','h5','h6','li','blockquote','dt','dd','pre','figcaption']);
 function concealed(node: Node) {
   const a = attrs(node);
-  return noise.test(`${a.id??''} ${a.class??''}`) ||
+  // Vector places menu preference flags on <html>, not on the work itself.
+  const classes = tags(node) === 'html'
+    ? (a.class ?? '').split(/\s+/).filter(c => !c.startsWith('vector-feature-')).join(' ')
+    : a.class ?? '';
+  return noise.test(`${a.id??''} ${classes}`) ||
     'hidden' in a || 'inert' in a || a['aria-hidden']?.toLowerCase()==='true' ||
     /^(?:navigation|banner|contentinfo|complementary|menu|dialog)$/i.test(a.role??'') ||
     /display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)/i.test(a.style??'');
@@ -266,7 +270,44 @@ function fallbackArticle(scopes: Node[], heading: string, title: string, deadlin
   assertParagraphLimits(candidate.paragraphs);
   return {title:sourceTitle.slice(0,150),paragraphs:candidate.paragraphs};
 }
-export function extractArticle(html: string, deadline = Date.now()+12000) {
+// Wikisource surrounds the work with export controls, author boxes and
+// licence notices. Only read prose within the actual MediaWiki work area.
+function wikisourceWork(doc: Node, deadline: number) {
+  const roots: Node[] = [];
+  let workTitle = '';
+  walk(doc, n => {
+    const a = attrs(n);
+    if (a.id === 'ws-title' && visible(n)) workTitle ||= normalize(content(n));
+    if (a.class?.split(/\s+/).includes('mw-parser-output') && visible(n)) roots.push(n);
+  });
+  if (roots.length !== 1) return null;
+  const paragraphs: string[] = [];
+  let linkChars = 0;
+  function read(n: Node): string {
+    if (hidden(n) || /(?:^|\s)(?:reference|mw-editsection|noprint|ws-noexport)(?:\s|$)/.test(attrs(n).class ?? '')) return '';
+    if (n.nodeName === '#text' && 'value' in n) return n.value.replace(/\s+/g, ' ');
+    if (tags(n) === 'br') return '\n';
+    const text = children(n).map(read).join('');
+    if (tags(n) === 'a') linkChars += text.length;
+    return text;
+  }
+  function visit(root: Node) {
+    for (const child of children(root)) {
+      if (hidden(child)) continue;
+      if (tags(child) === 'section') visit(child);
+      if (tags(child) !== 'p') continue;
+      checkDeadline(deadline);
+      paragraphs.push(...read(child).split(/\n\s*\n/).map(normalize).filter(Boolean));
+    }
+  }
+  visit(roots[0]);
+  const length = paragraphs.reduce((sum, p) => sum + p.length, 0);
+  if (length < 80 || linkChars > length / 2) return null;
+  assertParagraphLimits(paragraphs);
+  return {workTitle, paragraphs};
+}
+
+export function extractArticle(html: string, deadline = Date.now()+12000, hostname = '') {
   if (Buffer.byteLength(html,'utf8')>MAX_HTML) throw failure('페이지 크기가 제한을 초과했습니다.');
   checkDeadline(deadline);
   const doc=parse(html);
@@ -285,6 +326,11 @@ export function extractArticle(html: string, deadline = Date.now()+12000) {
         (t==='script' && a.type==='application/ld+json' && /"isAccessibleForFree"\s*:\s*(?:false|"false")/i.test(children(n).map(c=>'value' in c?c.value:'').join('')))) blocked=true;
   });
   if (blocked || accessText.test(normalize(content(doc)))) throw failure('유료벽 또는 로그인 제한이 있는 글은 가져올 수 없습니다.');
+  if (/(^|\.)wikisource\.org$/i.test(hostname)) {
+    const work = wikisourceWork(doc, deadline);
+    if (!work) throw failure('위키문헌의 본문을 구분하지 못했습니다. 본문을 직접 붙여넣어 주세요.');
+    return { title: (work.workTitle || heading || title || '위키문헌').slice(0,150), paragraphs: work.paragraphs };
+  }
   const candidates=roots.filter(visible).slice(0,40).map(root=>{
     checkDeadline(deadline);
     return collect(root,explicitRoot(root)||tags(root)==='article');
@@ -304,6 +350,6 @@ export function extractArticle(html: string, deadline = Date.now()+12000) {
 }
 export async function importUrl(value: string) {
   let url=validateUrl(value); const deadline=Date.now()+12000;
-  for(let i=0;i<4;i++) { const result=await getPage(url,deadline); if(result.redirect) { if(i===3) throw failure('리다이렉트 제한을 초과했습니다.'); const next=validateUrl(new URL(result.redirect,url).href); if(url.protocol==='https:'&&next.protocol==='http:') throw failure('안전하지 않은 리다이렉트입니다.'); url=next; continue; } return {...extractArticle(result.html??'',deadline),sourceUrl:url.href}; }
+  for(let i=0;i<4;i++) { const result=await getPage(url,deadline); if(result.redirect) { if(i===3) throw failure('리다이렉트 제한을 초과했습니다.'); const next=validateUrl(new URL(result.redirect,url).href); if(url.protocol==='https:'&&next.protocol==='http:') throw failure('안전하지 않은 리다이렉트입니다.'); url=next; continue; } return {...extractArticle(result.html??'',deadline,url.hostname),sourceUrl:url.href}; }
   throw failure('URL을 가져오지 못했습니다.');
 }

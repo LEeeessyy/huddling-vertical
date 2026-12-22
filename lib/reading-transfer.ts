@@ -9,19 +9,5 @@ export type ImportedReading = {
   accountOwned?: boolean;
   resumePosition?: ReadingPosition | null;
 };
-let pending: ImportedReading | null = null;
-let timeout: ReturnType<typeof setTimeout> | undefined;
 
-export function stageReading(reading: ImportedReading) {
-  pending = reading;
-  clearTimeout(timeout);
-  timeout = setTimeout(() => { pending = null; }, 30_000);
-}
-export function consumeReading(id: string): ImportedReading | null {
-  if (pending?.document.id !== id) return null;
-  const reading = pending;
-  pending = null;
-  clearTimeout(timeout);
-  return reading;
-}
-
+export type ImportProps = { onRead: (reading: ImportedReading) => void };

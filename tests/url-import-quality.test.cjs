@@ -140,3 +140,24 @@ test("failed or ambiguous extraction provides an error; authorized paste uses ex
   assert.equal(await form.get("file").text(),A+"\n"+B);
   assert.throws(()=>createPastedTextForm("원문",A,false,false),/권한/);
 });
+
+test("Wikisource Vector preferences do not hide the work or include chrome", () => {
+  const html = `<html class="client-nojs vector-feature-main-menu-pinned-disabled">
+    <title>운수 좋은 날 - 위키문헌</title><main><h1>운수 좋은 날</h1>
+    <div id="mw-content-text"><div class="mw-content-ltr mw-parser-output">
+      <div class="ws-noexport"><span id="ws-title">운수 좋은 날</span><p>저자 정보</p></div>
+      <center>🙝🙟</center><p>${A}<sup class="reference">[1]</sup></p>
+      <section><p>${B}</p><p>“그래서.”</p><p hidden>숨김</p><p>${C}</p></section>
+      <div class="noprint"><p>다른 프로젝트</p></div><div class="licensetpl"><p>라이선스</p></div>
+    </div></div></main></html>`;
+  const result=extractArticle(html, Date.now()+2000, "ko.wikisource.org");
+  assert.deepEqual(result,{title:"운수 좋은 날",paragraphs:[A,B,"“그래서.”",C]});
+});
+
+test("Wikisource refuses restricted, hidden and non-prose pages", () => {
+  const extract=html=>extractArticle(html, Date.now()+2000, "ko.wikisource.org");
+  const prose=p(A)+p(B)+p(C);
+  assert.throws(()=>extract(`<div class="mw-parser-output" hidden>${prose}</div>`),/본문/);
+  assert.throws(()=>extract(`<div class="mw-parser-output"><p><a>${A+B+C}</a></p></div>`),/본문/);
+  assert.throws(()=>extract(`<div class="mw-parser-output">${prose}<div class="paywall"></div></div>`),/유료벽/);
+});

@@ -1,12 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import { stageReading, type ImportedReading } from "@/lib/reading-transfer";
+import type { ImportProps, ImportedReading } from "@/lib/reading-transfer";
 import { MAX_PDF_BYTES } from "@/lib/pdf-limits";
 
-export default function PdfImportForm() {
-  const router = useRouter();
+export default function PdfImportForm({ onRead }: ImportProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -24,8 +22,7 @@ export default function PdfImportForm() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       const reading = result as ImportedReading;
-      stageReading(reading);
-      router.push("/read/" + encodeURIComponent(reading.document.id));
+      onRead(reading);
     } catch (error) {
       setError(error instanceof Error ? (error.message === "4MB 이하의 올바른 PDF 파일을 선택해주세요." ? "PDF 파일의 형식을 확인할 수 없습니다. 정상적인 PDF 파일을 선택해 주세요." : error.message) : "PDF 가져오기에 실패했습니다.");
       setBusy(false);
