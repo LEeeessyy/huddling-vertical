@@ -1,4 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import type { Content } from "./content-blocks";
 import { accountEnabled, isUuid, verifiedAccount } from "./reading-account";
 
 const lifetime = 600;
@@ -46,12 +47,18 @@ export function readConfirmation(secret: string, owner: Account, input: Input, t
 
 export async function storeConfirmedText(settings: NonNullable<ReturnType<typeof textImportSettings>>,
                                          owner: Account, input: Input, ticket: { id: string; expires: number }) {
-  const response = await fetch(new URL("/rest/v1/rpc/import_verified_txt_ocf03", settings.url), {
+  const content: Content = {
+    schemaVersion: 1, source: {},
+    blocks: input.paragraphs.map((text, index) => ({
+      kind: "paragraph", text, id: String(index + 1), ordinal: index + 1, locator: "line/" + (index + 1),
+    })),
+  };
+  const response = await fetch(new URL("/rest/v1/rpc/import_verified_content_ocf04", settings.url), {
     method: "POST", cache: "no-store", signal: AbortSignal.timeout(12_000),
     headers: { apikey: settings.key, Authorization: "Bearer " + settings.key, "Content-Type": "application/json" },
     body: JSON.stringify({
       p_request: ticket.id, p_expires: ticket.expires, p_owner: owner,
-      p_title: input.title, p_original: input.original, p_paragraphs: input.paragraphs, p_measure: input.measure,
+      p_title: input.title, p_original: input.original, p_format: "txt", p_content: content, p_measure: input.measure,
     }),
   });
   if (!response.ok) throw new Error("Storage refused");

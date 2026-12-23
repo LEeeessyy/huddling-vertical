@@ -121,10 +121,14 @@ test("exact text requires a matching confirmation before a storage request", asy
   });
   const saved = new Set();
   const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url.pathname, "/rest/v1/rpc/import_verified_txt_ocf03");
+    assert.equal(url.pathname, "/rest/v1/rpc/import_verified_content_ocf04");
     const data = JSON.parse(options.body);
     assert.equal(data.p_original, "첫 문장\n둘째 문장");
-    assert.deepEqual(data.p_paragraphs, ["첫 문장", "둘째 문장"]);
+    assert.equal(data.p_format, "txt");
+    assert.equal(data.p_content.schemaVersion, 1);
+    assert.deepEqual(data.p_content.blocks.map(block => [block.id, block.ordinal, block.locator, block.text]), [
+      ["1", 1, "line/1", "첫 문장"], ["2", 2, "line/2", "둘째 문장"],
+    ]);
     assert.equal(data.p_measure, false);
     if (saved.has(data.p_request)) return Response.json(null);
     saved.add(data.p_request);
