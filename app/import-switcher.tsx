@@ -19,8 +19,8 @@ export default function ImportSwitcher({ onRead }: ImportProps) {
       <div className="geulit-formats" aria-label="파일 형식">
         {(["pdf","docx","txt"] as const).map(type => <button type="button" key={type} aria-pressed={format === type} onClick={() => setFormat(type)}>{type.toUpperCase()}</button>)}
       </div>
-      <div hidden={format !== "pdf"}><PdfImportForm onRead={onRead} /></div>
-      <div hidden={format !== "docx"}><DocxImportForm onRead={onRead} /></div>
+      <div hidden={format !== "pdf"}><PdfImportForm /></div>
+      <div hidden={format !== "docx"}><DocxImportForm /></div>
       <div hidden={format !== "txt"}><ImportForm onRead={onRead} /></div>
     </div>
   </section>;

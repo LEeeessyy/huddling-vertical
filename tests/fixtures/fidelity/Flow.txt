@@ -1,0 +1,4 @@
+  At dawn the gauge recorded 12 mm of rain in the valley.
+
+Rain in mm: 12, 18.
+By noon the same gauge recorded 18 mm of rain in the valley.	

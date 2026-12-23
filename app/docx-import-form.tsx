@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { ImportProps, ImportedReading } from "@/lib/reading-transfer";
+import Preview, { useImportPreview } from "./import-preview";
 import { MAX_DOCX_BYTES } from "@/lib/docx-limits";
 
-export default function DocxImportForm({ onRead }: ImportProps) {
+export default function DocxImportForm() {
+  const { preview, load, pending, dismiss } = useImportPreview();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (pending.current) return;
     setError("");
     const form = new FormData(event.currentTarget);
     const file = form.get("file");
@@ -18,13 +19,10 @@ export default function DocxImportForm({ onRead }: ImportProps) {
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/import/docx", { method: "POST", body: form, signal: AbortSignal.timeout(40_000) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      const reading = result as ImportedReading;
-      onRead(reading);
+      await load(() => fetch("/api/import/docx", { method: "POST", body: form, signal: AbortSignal.timeout(40_000) }));
     } catch (error) {
       setError(error instanceof Error ? error.message : "DOCX 가져오기에 실패했습니다.");
+    } finally {
       setBusy(false);
     }
   }
@@ -33,11 +31,11 @@ export default function DocxImportForm({ onRead }: ImportProps) {
     <label className="block">DOCX 파일 (최대 4MB)
       <input name="file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required disabled={busy} className="block w-full" />
     </label>
-    <p className="text-sm">Word 문서의 제목과 본문을 문단 순서대로 가져옵니다. 이미지와 서식은 제외하며, 암호화된 문서와 매크로 문서는 지원하지 않습니다.</p>
+    <p className="text-sm">Word 문서의 제목과 본문을 문단 순서대로 가져옵니다. 미리보기에는 추출한 텍스트를 표시하며, 암호화된 문서와 매크로 문서는 지원하지 않습니다.</p>
     <label className="block"><input type="checkbox" name="rights" value="yes" required disabled={busy} /> 읽고 사용할 권한이 있는 DOCX입니다.</label>
-    <p className="text-sm">파일은 텍스트 추출을 위해서만 임시 처리합니다. 비로그인 원문은 세션 종료 또는 만료 시 정리합니다.</p>
-    <label className="block"><input type="checkbox" name="measure" value="yes" disabled={busy} /> 선택적 행동 측정에 동의합니다. 원문과 파일명은 분석 로그에 포함하지 않습니다.</label>
+    <p className="text-sm">파일은 미리보기를 만드는 데 사용합니다.</p>
     <button type="submit" disabled={busy} className="app-button app-button-primary disabled:opacity-50">{busy ? "DOCX 가져오는 중…" : "DOCX 가져오기"}</button>
+    <Preview preview={preview} onDismiss={dismiss} />
     {error && <p role="alert">{error}</p>}
   </form>;
 }

@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { ImportProps, ImportedReading } from "@/lib/reading-transfer";
+import Preview, { useImportPreview } from "./import-preview";
 import { MAX_PDF_BYTES } from "@/lib/pdf-limits";
 
-export default function PdfImportForm({ onRead }: ImportProps) {
+export default function PdfImportForm() {
+  const { preview, load, pending, dismiss } = useImportPreview();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (pending.current) return;
     setError("");
     const form = new FormData(event.currentTarget);
     const file = form.get("file");
@@ -18,13 +19,10 @@ export default function PdfImportForm({ onRead }: ImportProps) {
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/import/pdf", { method: "POST", body: form, signal: AbortSignal.timeout(40_000) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error);
-      const reading = result as ImportedReading;
-      onRead(reading);
+      await load(() => fetch("/api/import/pdf", { method: "POST", body: form, signal: AbortSignal.timeout(40_000) }));
     } catch (error) {
       setError(error instanceof Error ? (error.message === "4MB 이하의 올바른 PDF 파일을 선택해주세요." ? "PDF 파일의 형식을 확인할 수 없습니다. 정상적인 PDF 파일을 선택해 주세요." : error.message) : "PDF 가져오기에 실패했습니다.");
+    } finally {
       setBusy(false);
     }
   }
@@ -35,9 +33,9 @@ export default function PdfImportForm({ onRead }: ImportProps) {
     </label>
     <p className="text-sm">단일 열의 텍스트 PDF를 지원합니다. 스캔본·암호화 파일·복잡한 레이아웃은 지원하지 않습니다. 원문에 문단 경계나 띄어쓰기 정보가 없는 경우 자동 복원이 정확하지 않을 수 있습니다.</p>
     <label className="block"><input type="checkbox" name="rights" value="yes" required disabled={busy} /> 읽고 사용할 권한이 있는 PDF입니다.</label>
-    <p className="text-sm">파일은 텍스트 추출을 위해서만 임시 처리합니다. 비로그인 원문은 세션 종료 또는 만료 시 정리합니다.</p>
-    <label className="block"><input type="checkbox" name="measure" value="yes" disabled={busy} /> 선택적 행동 측정에 동의합니다. 원문과 파일명은 분석 로그에 포함하지 않습니다.</label>
+    <p className="text-sm">파일은 미리보기를 만드는 데 사용합니다.</p>
     <button type="submit" disabled={busy} className="app-button app-button-primary disabled:opacity-50">{busy ? "PDF 가져오는 중…" : "PDF 가져오기"}</button>
+    <Preview preview={preview} onDismiss={dismiss} />
     {error && <p role="alert">{error}</p>}
   </form>;
 }
